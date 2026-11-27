@@ -1,0 +1,14 @@
+PASS gVisor stack with inherited unprivileged test packet descriptor; Android SCM_RIGHTS handoff untested
+PASS IPv4 UDP/DNS packets through VPN TUN -> existing authenticated SOCKS5 -> response
+PASS IPv6 UDP/DNS packets through the same VPN/SOCKS5 path
+PASS TCP SYN/ACK/data through VPN TUN -> same SOCKS5 port; no additional proxy listener
+
+PASS PhoneVpnConfigTest: shared SOCKS only, authentication, IPv4 route complement and rejection of explicit loopback exclusions
+PASS existing parser/XHTTP/subscription/diagnostic tests
+PASS MTProto TOML slash-regression and special credential escaping
+PASS Android Java/DEX/APK build, same signing key, 16 KiB ZIP alignment
+NOT TESTED: Android VPN permission, per-UID exclusion and SCM_RIGHTS transfer on a real phone
+PASS gVisor stack with inherited unprivileged test packet descriptor; Android SCM_RIGHTS handoff untested
+PASS IPv4 UDP/DNS packets through VPN TUN -> existing shared SOCKS5 (auth=False) -> response
+PASS IPv6 UDP/DNS packets through the same VPN/SOCKS5 path
+PASS TCP SYN/ACK/data through VPN TUN -> same SOCKS5 port; no additional proxy listener

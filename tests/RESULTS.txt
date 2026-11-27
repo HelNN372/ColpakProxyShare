@@ -1,0 +1,8 @@
+PASS VLESS + gRPC + Reality: http, TCP, TLS/CONNECT, invalid password rejection
+PASS VLESS + gRPC + Reality: socks5h, TCP, TLS/CONNECT, invalid password rejection
+PASS VLESS + gRPC + Reality: SOCKS5 UDP relay
+PASS HY2 + Salamander: http, TCP, TLS/CONNECT, invalid password rejection
+PASS HY2 + Salamander: socks5h, TCP, TLS/CONNECT, invalid password rejection
+PASS HY2 + Salamander: SOCKS5 UDP relay
+PASS unauthenticated SOCKS rejected
+PASS no direct fallback when VPN server is unavailable

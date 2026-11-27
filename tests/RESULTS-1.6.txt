@@ -1,0 +1,5 @@
+PASS: Android Java, resources, DEX and APK build
+PASS: v2/v3 APK signatures; signer matches version 1.5.1
+PASS: 16 KiB ZIP alignment
+PASS: native engines and networking service source unchanged from 1.5.1
+NOT TESTED: device rendering, TalkBack and animation appearance on physical phone

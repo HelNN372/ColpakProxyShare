@@ -1,0 +1,6 @@
+PASS MTProto FakeTLS and obfuscated2 bidirectional relay via SOCKS5 (auth=False), media DC sign preserved
+PASS wrong MTProto secret rejected; fronting also uses SOCKS5
+PASS unavailable SOCKS upstream fails without direct fallback
+PASS MTProto FakeTLS and obfuscated2 bidirectional relay via SOCKS5 (auth=True), media DC sign preserved
+PASS wrong MTProto secret rejected; fronting also uses SOCKS5
+PASS unavailable SOCKS upstream fails without direct fallback

@@ -1,0 +1,26 @@
+diff --git a/route/network.go b/route/network.go
+index 5009ec0..7f4e020 100644
+--- a/route/network.go
++++ b/route/network.go
+@@ -98,6 +98,12 @@ func NewNetworkManager(ctx context.Context, logger logger.ContextLogger, routeOp
+ 			return nil, E.New("`auto_detect_interface` is required by `default_network_strategy`")
+ 		}
+ 	}
++	// Colpak modification, 2026-11-13: the standalone LAN proxy uses the OS
++	// default route and never needs privileged netlink or Android package scans.
++	// Explicit opt-in keeps upstream behavior for all other configurations.
++	if os.Getenv("COLPAK_PROXY_ONLY") == "1" && nm.platformInterface == nil && !routeOptions.AutoDetectInterface {
++		return nm, nil
++	}
+ 	usePlatformDefaultInterfaceMonitor := nm.platformInterface != nil
+ 	enforceInterfaceMonitor := routeOptions.AutoDetectInterface
+ 	if !usePlatformDefaultInterfaceMonitor {
+@@ -163,7 +169,7 @@ func (r *NetworkManager) Start(stage adapter.StartStage) error {
+ 				return E.Cause(err, "start power listener")
+ 			}
+ 		}
+-		if C.IsAndroid && r.platformInterface == nil {
++		if C.IsAndroid && r.platformInterface == nil && os.Getenv("COLPAK_PROXY_ONLY") != "1" {
+ 			monitor.Start("initialize package manager")
+ 			packageManager, err := tun.NewPackageManager(tun.PackageManagerOptions{
+ 				Callback: r,

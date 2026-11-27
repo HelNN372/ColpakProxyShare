@@ -1,0 +1,4 @@
+PASS Android Java/resources/DEX/APK build
+PASS APK v2/v3 signatures, existing signing key
+PASS 16 KiB ZIP alignment
+NOT TESTED on-device gestures, custom switch accessibility, animation appearance

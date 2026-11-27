@@ -1,0 +1,20 @@
+PASS VLESS Reality/gRPC without client auth: http, HTTP and TLS without Proxy-Authorization
+PASS VLESS Reality/gRPC without client auth: socks5h, HTTP and TLS without Proxy-Authorization
+PASS VLESS Reality/gRPC without client auth: readiness negotiation without password
+PASS HY2 without client auth: http, HTTP and TLS without Proxy-Authorization
+PASS HY2 without client auth: socks5h, HTTP and TLS without Proxy-Authorization
+PASS HY2 without client auth: readiness negotiation without password
+PASS VLESS + gRPC + Reality: http, TCP, TLS/CONNECT, invalid password rejection
+PASS VLESS + gRPC + Reality: socks5h, TCP, TLS/CONNECT, invalid password rejection
+PASS VLESS + gRPC + Reality: SOCKS5 UDP relay
+PASS HY2 + Salamander: http, TCP, TLS/CONNECT, invalid password rejection
+PASS HY2 + Salamander: socks5h, TCP, TLS/CONNECT, invalid password rejection
+PASS HY2 + Salamander: SOCKS5 UDP relay
+PASS unauthenticated SOCKS rejected
+PASS no direct fallback when VPN server is unavailable
+
+PASS parser/config assertions: 26
+PASS proxy probe CONNECT/auth selection and 407 rejection
+PASS Android Java/DEX/APK compilation, signature v2/v3, 16 KiB zip alignment
+PASS versionCode=2 / versionName=1.1; signer matches version 1.0
+NOT TESTED: physical Android hotspot and OEM background behavior

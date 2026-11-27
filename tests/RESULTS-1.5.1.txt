@@ -1,0 +1,4 @@
+PASS: VpnRunStateTest: 1000 reconnect cycles, cancellation while starting, late readiness, stale completion, duplicate cancellation
+PASS: Android Java/DEX/APK build, signature v2/v3, versionCode 8 versionName 1.5.1
+UNCHANGED: native cores and packet data path (see RESULTS-1.5.txt)
+NOT TESTED: Android service lifecycle/reconnect on physical phone

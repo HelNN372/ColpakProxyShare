@@ -1,0 +1,14 @@
+PASS VLESS Reality/gRPC without client auth: http, HTTP and TLS without Proxy-Authorization
+PASS VLESS Reality/gRPC without client auth: socks5h, HTTP and TLS without Proxy-Authorization
+PASS VLESS Reality/gRPC without client auth: readiness negotiation without password
+PASS HY2 without client auth: http, HTTP and TLS without Proxy-Authorization
+PASS HY2 without client auth: socks5h, HTTP and TLS without Proxy-Authorization
+PASS HY2 without client auth: readiness negotiation without password
+PASS VLESS + gRPC + Reality: http, TCP, TLS/CONNECT, invalid password rejection
+PASS VLESS + gRPC + Reality: socks5h, TCP, TLS/CONNECT, invalid password rejection
+PASS VLESS + gRPC + Reality: SOCKS5 UDP relay
+PASS HY2 + Salamander: http, TCP, TLS/CONNECT, invalid password rejection
+PASS HY2 + Salamander: socks5h, TCP, TLS/CONNECT, invalid password rejection
+PASS HY2 + Salamander: SOCKS5 UDP relay
+PASS unauthenticated SOCKS rejected
+PASS no direct fallback when VPN server is unavailable

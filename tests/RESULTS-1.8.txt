@@ -1,0 +1,5 @@
+PASS Android Java/resources/DEX/APK build
+PASS APK v2/v3 signature, unchanged key
+PASS 16 KiB ZIP alignment
+PASS network services and protocol configuration unchanged from 1.7
+NOT TESTED on-device rendering, switch transitions, animation FPS and accessibility

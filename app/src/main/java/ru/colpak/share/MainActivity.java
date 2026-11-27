@@ -1,0 +1,579 @@
+package ru.colpak.share;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.net.*;
+import java.security.SecureRandom;
+import java.util.*;
+
+public class MainActivity extends Activity {
+    private static final int BG=0xff101116, CARD=0xff1b1d27, INK=0xfff3f1fa, MUTED=0xffa8a6b9, ACCENT=0xffc2b3ff;
+    private final ArrayList<LinearLayout> pages=new ArrayList<>();
+    private final ArrayList<NavigationItem> navigation=new ArrayList<>();
+    private SwipeScrollView pageScroll;
+    private final ArrayList<DisclosureView> disclosures=new ArrayList<>();
+    private TextView pageTitle,connectionTitle,connectionSubtitle,telegramQuick;
+    private LinearLayout credentials;
+    private AmbientView ambient;
+    private AnimatedNavigation bottomNavigation;
+    private MotionToggle vpnHome,proxyHome,mtHome;
+    private int transitionGeneration;
+    private final long[] switchPendingUntil=new long[3];
+    private final boolean[] switchDesired=new boolean[3];
+    private void requestSwitch(int index,boolean desired,Runnable action){switchDesired[index]=desired;switchPendingUntil[index]=SystemClock.elapsedRealtime()+2000;action.run();render();}
+    private void syncSwitch(MotionToggle control,int index,boolean actual,boolean enabled){
+        if(actual==switchDesired[index] || SystemClock.elapsedRealtime()>=switchPendingUntil[index])switchPendingUntil[index]=0;
+        boolean waiting=switchPendingUntil[index]>0;control.setChecked(waiting?switchDesired[index]:actual);control.setEnabled(enabled && !waiting);
+    }
+    private ConnectionView connectionControl;
+    private int currentPage=0;
+    private final String[] pageNames={"Колпак","Раздача","Telegram","Настройки"};
+    private void showPage(int index,boolean animate){
+        int previous=currentPage;currentPage=Math.max(0,Math.min(3,index));int generation=++transitionGeneration;
+        boolean motion=animate && previous!=currentPage && android.animation.ValueAnimator.areAnimatorsEnabled();
+        pageTitle.setText(pageNames[currentPage]);if(connectionControl!=null)connectionControl.foreground(currentPage==0);if(bottomNavigation!=null)bottomNavigation.select(currentPage,motion);
+        for(int i=0;i<pages.size();i++){LinearLayout page=pages.get(i);page.animate().cancel();page.animate().withEndAction(null);page.setVisibility(i==currentPage?View.VISIBLE:View.GONE);page.setAlpha(1);page.setTranslationX(0);page.setTranslationY(0);page.setScaleX(1);page.setScaleY(1);navigation.get(i).setSelected(i==currentPage);}
+        pageScroll.scrollTo(0,0);
+        if(motion){
+            float direction=currentPage>previous?1:-1;
+            LinearLayout outgoing=pages.get(previous),incoming=pages.get(currentPage);outgoing.setVisibility(View.VISIBLE);
+            outgoing.animate().alpha(0).translationX(-dp(24)*direction).setDuration(180).withEndAction(()->{if(generation==transitionGeneration)outgoing.setVisibility(View.GONE);}).start();
+            incoming.bringToFront();incoming.setAlpha(0);incoming.setTranslationX(dp(36)*direction);incoming.setScaleX(.985f);incoming.setScaleY(.985f);
+            incoming.animate().alpha(1).translationX(0).scaleX(1).scaleY(1).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.2f,.8f,.25f,1)).start();
+        }
+    }
+    private MotionToggle serviceSwitch(LinearLayout parent,String title,String description){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(64));
+        LinearLayout labels=column();TextView name=text(title,15,INK);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));labels.addView(name);TextView status=text(description,11,MUTED);gap(labels,3);labels.addView(status);row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        MotionToggle control=new MotionToggle(this);control.setContentDescription(title);row.addView(control);parent.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        if(title.equals("Прокси"))state=status;else if(title.equals("MTProto"))telegramQuick=status;
+        return control;
+    }
+    private void explain(LinearLayout parent,String title,String description){DisclosureView panel=new DisclosureView(this,title,description);disclosures.add(panel);parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));}
+    private SharedPreferences prefs;
+    private JSONArray profiles;
+    private EditText port,user,password,mtprotoPort;
+    private Button mtprotoToggle,mtprotoCopy,mtprotoOpen;
+    private TextView mtprotoStatus;
+    private boolean pendingPhoneVpn=false;
+    private long pendingPhoneVpnSince=0;
+    private Switch requireAuth,compatibleVpn,udp443;
+    private Button probe;
+    private boolean probing=false;
+    private volatile int probeGeneration=0;
+    private String probePhase="";
+    private Spinner addresses;
+    private Button serverChoice,udpServerChoice;
+    private int selectedServer;
+    private LinearLayout subscriptionCard;
+    private TextView subscriptionName,subscriptionTraffic,subscriptionExpiry,subscriptionUpdated;
+    private ProgressBar subscriptionProgress;
+    private Button refreshSubscription;
+    private Dialog serverPicker,mtQrDialog;
+    private String mtQrIdentity="";
+    private TextView state,details,serverDetails,hotspotDetails,addressText;
+    private Button start,hotspot,remove,importButton,updateSubscription;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private ArrayList<String> ips=new ArrayList<>();
+    private String ipSignature="";
+    private boolean hotspotAfterPermission=false;
+    private int ticks=0;
+    private final Runnable refresh=new Runnable(){ public void run(){ maybeStartPhoneVpn();render(); if(++ticks%3==0) refreshAddresses(); handler.postDelayed(this,1000); } };
+
+    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
+    private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    private TextView text(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setLineSpacing(dp(3),1);t.setFontFeatureSettings("kern");return t;}
+    private void gap(LinearLayout parent,int height){View v=new View(this);parent.addView(v,new LinearLayout.LayoutParams(1,dp(height)));}
+    private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private LinearLayout card(LinearLayout parent,String step,String title){
+        LinearLayout box=column();box.setPadding(dp(16),dp(16),dp(16),dp(16));GradientDrawable background=shape(0xed1b1d27,20);background.setStroke(dp(1),0xff2c2f3d);box.setBackground(background);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);parent.addView(box,lp);
+        if(!title.isEmpty()){TextView h=text(title,16,INK);h.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));box.addView(h);gap(box,10);}return box;
+    }
+    private void pair(LinearLayout parent,View left,View right){
+        LinearLayout row=new LinearLayout(this);LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,-2,1);a.rightMargin=dp(5);row.addView(left,a);LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,-2,1);b.leftMargin=dp(5);row.addView(right,b);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);parent.addView(row,lp);
+    }
+    private Button button(String title,boolean primary){
+        Button b=new MotionButton(this);b.setText(title);b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{primary?0xff756b91:0xff777385,primary?BG:INK}));
+        GradientDrawable background=shape(primary?ACCENT:0xff272936,16);if(!primary)background.setStroke(dp(1),0xff393a4c);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(primary?0x33507768:0x33c2b3ff),background,null));b.setMinHeight(dp(52));b.setMinWidth(0);b.setPadding(dp(14),dp(10),dp(14),dp(10));
+        return b;
+    }
+    private void addButton(LinearLayout p,Button b){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);p.addView(b,lp);}
+    private EditText field(LinearLayout parent,String label,String value,int type){
+        TextView caption=text(label,12,MUTED);parent.addView(caption);gap(parent,5);
+        EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setInputType(type);e.setText(value);e.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable inputShape=shape(0xff14151e,14);inputShape.setStroke(dp(1),0xff353548);e.setBackground(inputShape);e.setSelectAllOnFocus(true);parent.addView(e,new LinearLayout.LayoutParams(-1,dp(50)));gap(parent,10);return e;
+    }
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        prefs=getSharedPreferences("share",MODE_PRIVATE);
+        if(saved!=null){pendingPhoneVpn=saved.getBoolean("pendingPhoneVpn",false);pendingPhoneVpnSince=saved.getLong("pendingPhoneVpnSince",SystemClock.elapsedRealtime());}
+        if(!prefs.contains("password")){byte[] b=new byte[9];new SecureRandom().nextBytes(b);prefs.edit().putString("password",Base64.getUrlEncoder().withoutPadding().encodeToString(b)).putString("user","colpak").apply();}
+        if(!prefs.contains("mtproto_secret"))prefs.edit().putString("mtproto_secret",MTProtoConfig.newSecret()).apply();
+        try{profiles=new JSONArray(prefs.getString("profiles","[]"));}catch(Exception e){profiles=new JSONArray();}
+        FrameLayout stage=new FrameLayout(this);ambient=new AmbientView(this);stage.addView(ambient,new FrameLayout.LayoutParams(-1,-1));LinearLayout root=column();stage.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(stage);
+        root.setOnApplyWindowInsetsListener((v,insets)->{ if(Build.VERSION.SDK_INT>=30){android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(a.left,a.top,a.right,a.bottom);}else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
+        LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(dp(20),dp(14),dp(20),dp(14));root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
+        pageTitle=text("Колпак",26,INK);pageTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));toolbar.addView(pageTitle,new LinearLayout.LayoutParams(0,-2,1));
+        TextView badge=text("VPN + SHARE",10,ACCENT);badge.setLetterSpacing(.1f);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(shape(0xff262235,20));toolbar.addView(badge);
+        pageScroll=new SwipeScrollView(this);pageScroll.listener(new SwipeScrollView.Listener(){
+            public void drag(float distance){if(android.animation.ValueAnimator.areAnimatorsEnabled()){LinearLayout page=pages.get(currentPage);page.animate().cancel();page.setTranslationX(Math.max(-dp(48),Math.min(dp(48),distance*.22f)));}}
+            public void release(int direction){int next=currentPage+direction;if(direction!=0 && next>=0 && next<pages.size()){pageScroll.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);showPage(next,true);}else{LinearLayout page=pages.get(currentPage);if(android.animation.ValueAnimator.areAnimatorsEnabled())page.animate().translationX(0).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(1)).start();else page.setTranslationX(0);}}
+        });pageScroll.setFillViewport(true);pageScroll.setVerticalScrollBarEnabled(false);root.addView(pageScroll,new LinearLayout.LayoutParams(-1,0,1));
+        FrameLayout pageHost=new FrameLayout(this);pageScroll.addView(pageHost);
+        for(int i=0;i<4;i++){LinearLayout page=column();page.setPadding(dp(16),dp(4),dp(16),dp(16));pageHost.addView(page,new FrameLayout.LayoutParams(-1,-2));pages.add(page);}
+        AnimatedNavigation nav=new AnimatedNavigation(this);bottomNavigation=nav;nav.setPadding(dp(6),dp(2),dp(6),0);nav.setBackgroundColor(0xed171820);root.addView(nav,new LinearLayout.LayoutParams(-1,dp(68)));
+        String[] labels={"Главная","Раздача","Telegram","Настройки"};for(int i=0;i<4;i++){final int index=i;NavigationItem item=new NavigationItem(this,i,labels[i]);item.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22c2b3ff),shape(0x00000000,18),null));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));navigation.add(item);item.setOnClickListener(v->showPage(index,true));}
+        LinearLayout content=pages.get(0);
+        LinearLayout hero=card(content,"","");
+        LinearLayout heroRow=new LinearLayout(this);heroRow.setGravity(Gravity.CENTER_VERTICAL);hero.addView(heroRow);
+        LinearLayout connectionText=column();TextView eyebrow=text("ЛИЧНЫЙ VPN",10,ACCENT);eyebrow.setLetterSpacing(.12f);connectionText.addView(eyebrow);gap(connectionText,8);
+        connectionTitle=text("Не подключён",23,INK);connectionTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));connectionText.addView(connectionTitle);gap(connectionText,6);
+        connectionSubtitle=text("Выберите сервер ниже",12,MUTED);connectionText.addView(connectionSubtitle);heroRow.addView(connectionText,new LinearLayout.LayoutParams(0,-2,1));
+        connectionControl=new ConnectionView(this);connectionControl.setClickable(false);connectionControl.setFocusable(false);connectionControl.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);heroRow.addView(connectionControl,new LinearLayout.LayoutParams(dp(90),dp(90)));
+        View separator=new View(this);separator.setBackgroundColor(0xff363141);LinearLayout.LayoutParams separatorLp=new LinearLayout.LayoutParams(-1,dp(1));separatorLp.topMargin=dp(8);separatorLp.bottomMargin=dp(6);hero.addView(separator,separatorLp);
+        vpnHome=serviceSwitch(hero,"VPN","Для приложений этого телефона");vpnHome.setOnClickListener(v->requestSwitch(0,vpnHome.isChecked(),this::togglePhoneVpn));
+        proxyHome=serviceSwitch(hero,"Прокси","HTTP / SOCKS5 для устройств");proxyHome.setOnClickListener(v->requestSwitch(1,proxyHome.isChecked(),this::toggleProxy));
+        mtHome=serviceSwitch(hero,"MTProto","Доступ к Telegram");mtHome.setOnClickListener(v->requestSwitch(2,mtHome.isChecked(),this::toggleMTProto));
+        subscriptionCard=card(content,"","Подписка");
+        subscriptionName=text("",18,INK);subscriptionName.setTypeface(null,Typeface.BOLD);subscriptionCard.addView(subscriptionName);
+        subscriptionTraffic=text("",14,INK);gap(subscriptionCard,8);subscriptionCard.addView(subscriptionTraffic);
+        subscriptionProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        subscriptionProgress.setMax(1000);
+        subscriptionProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        subscriptionCard.addView(subscriptionProgress,new LinearLayout.LayoutParams(-1,dp(12)));
+        subscriptionExpiry=text("",14,INK);gap(subscriptionCard,6);subscriptionCard.addView(subscriptionExpiry);
+        subscriptionUpdated=text("",11,MUTED);gap(subscriptionCard,4);subscriptionCard.addView(subscriptionUpdated);
+        refreshSubscription=button("Обновить подписку",false);addButton(subscriptionCard,refreshSubscription);
+        refreshSubscription.setOnClickListener(v->importDialog(prefs.getString("subscription_url",""),true));
+        showSubscription();
+        LinearLayout serverCard=card(content,"","Локации TCP и UDP");
+        LinearLayout serverRow=new LinearLayout(this);serverRow.setGravity(Gravity.CENTER_VERTICAL);serverCard.addView(serverRow);
+        serverChoice=button("Выбрать локацию  ›",false);serverChoice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);serverChoice.setTextSize(16);serverChoice.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22c2b3ff),shape(0xff242632,14),null));serverRow.addView(serverChoice,new LinearLayout.LayoutParams(0,-2,1));
+        importButton=button("+",false);importButton.setTextSize(24);importButton.setContentDescription("Добавить сервер или подписку");LinearLayout.LayoutParams plusLp=new LinearLayout.LayoutParams(dp(48),dp(52));plusLp.leftMargin=dp(8);serverRow.addView(importButton,plusLp);importButton.setOnClickListener(v->importDialog("",false));
+        serverDetails=text("",11,MUTED);gap(serverCard,8);serverCard.addView(serverDetails);
+        serverChoice.setOnClickListener(v->chooseRoute(false));
+        udpServerChoice=button("UDP · как TCP  ›",false);
+        udpServerChoice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        addButton(serverCard,udpServerChoice);
+        udpServerChoice.setOnClickListener(v->chooseRoute(true));
+        Button shareDetails=button("Данные для устройств  ↗",false);shareDetails.setOnClickListener(v->showPage(1,true));Button telegramDetails=button("Ссылка Telegram  ↗",false);telegramDetails.setOnClickListener(v->showPage(2,true));pair(content,shareDetails,telegramDetails);
+        Button qrButton=button("QR-код MTProto",true);qrButton.setMinHeight(dp(60));qrButton.setCompoundDrawablePadding(dp(10));addButton(content,qrButton);qrButton.setOnClickListener(v->showMtprotoQr());
+
+        LinearLayout shareCard=card(pages.get(1),"","Прокси для устройств");
+        details=text("",12,MUTED);shareCard.addView(details);start=button("Включить прокси",true);addButton(shareCard,start);start.setOnClickListener(v->toggleProxy());
+        probe=button("Проверить",false);probe.setOnClickListener(v->probeInternet());Button accessSettings=button("Параметры",false);accessSettings.setOnClickListener(v->showPage(3,true));pair(shareCard,probe,accessSettings);
+        LinearLayout connectCard=card(pages.get(1),"","Адрес подключения");
+        addresses=new Spinner(this);connectCard.addView(addresses,new LinearLayout.LayoutParams(-1,dp(48)));addresses.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int i,long id){showAddress();}public void onNothingSelected(AdapterView<?> p){}});
+        addressText=text("",22,INK);addressText.setTypeface(Typeface.create("monospace",Typeface.NORMAL));addressText.setTextIsSelectable(true);addressText.setPadding(0,dp(8),0,dp(8));connectCard.addView(addressText);
+        Button copy=button("Копировать",false);copy.setOnClickListener(v->copyConnection());Button refreshIp=button("Обновить",false);refreshIp.setOnClickListener(v->{ipSignature="";refreshAddresses();});pair(connectCard,copy,refreshIp);
+        explain(connectCard,"Как подключить устройство","Подключитесь к той же Wi-Fi-сети. В настройках Wi-Fi укажите HTTP-прокси: адрес и порт этого телефона. При отсутствии полей логина и пароля выключите авторизацию в параметрах. Системный Wi-Fi-прокси работает не для всех приложений.");
+        LinearLayout wifiCard=card(pages.get(1),"","Wi-Fi");
+        Button systemWifi=button("Точка доступа",false);systemWifi.setOnClickListener(v->openSystemHotspot());hotspot=button("Локальная сеть",false);hotspot.setOnClickListener(v->{if(ProxyService.hotspotOn || ProxyService.hotspotPending)send(ProxyService.HOTSPOT_OFF);else requestHotspot();});pair(wifiCard,systemWifi,hotspot);
+        hotspotDetails=text("",12,MUTED);hotspotDetails.setTextIsSelectable(true);gap(wifiCard,10);wifiCard.addView(hotspotDetails);
+        explain(wifiCard,"В чём разница","Точка доступа открывает системную раздачу мобильного интернета. Локальная сеть создаёт Wi-Fi только для доступа к прокси; надпись «Без интернета» на другом устройстве допустима. Телефону нужен собственный работающий интернет.");
+
+        LinearLayout mtCard=card(pages.get(2),"","Прокси для Telegram");
+        mtprotoStatus=text("",13,MUTED);mtCard.addView(mtprotoStatus);mtprotoToggle=button("Включить MTProto",true);addButton(mtCard,mtprotoToggle);mtprotoToggle.setOnClickListener(v->toggleMTProto());
+        mtprotoCopy=button("Копировать",false);mtprotoCopy.setOnClickListener(v->telegramLink(false));mtprotoOpen=button("Открыть",false);mtprotoOpen.setOnClickListener(v->telegramLink(true));pair(mtCard,mtprotoCopy,mtprotoOpen);
+        Button mtSettings=button("Настроить порт",false);addButton(mtCard,mtSettings);mtSettings.setOnClickListener(v->showPage(3,true));
+        explain(mtCard,"Как подключить Telegram","На другом устройстве откройте ссылку и подтвердите подключение MTProto-прокси. На iPhone разрешите Telegram доступ к локальной сети. HTTP/SOCKS5 продолжит работать на своём порту.");
+
+        LinearLayout stabilityCard=card(pages.get(3),"","Совместимость VPN");
+        compatibleVpn=new Switch(this);compatibleVpn.setText("Совместимый режим IPv4");compatibleVpn.setTextSize(14);compatibleVpn.setTextColor(INK);compatibleVpn.setMinHeight(dp(48));compatibleVpn.setChecked(prefs.getBoolean("vpn_compatible",true));stabilityCard.addView(compatibleVpn);
+        udp443=new Switch(this);
+        udp443.setText("Разрешить UDP/443 (QUIC)");
+        udp443.setTextSize(14);
+        udp443.setTextColor(INK);
+        udp443.setMinHeight(dp(48));
+        udp443.setChecked(prefs.getBoolean("vpn_udp443",!compatibleVpn.isChecked()));
+        stabilityCard.addView(udp443);
+        udp443.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("vpn_udp443",on).apply());
+        compatibleVpn.setOnCheckedChangeListener((v,on)->{
+            prefs.edit().putBoolean("vpn_compatible",on).apply();
+            if(!prefs.contains("vpn_udp443")) {
+                udp443.setOnCheckedChangeListener(null);
+                udp443.setChecked(!on);
+                udp443.setOnCheckedChangeListener((control,allowed)->prefs.edit().putBoolean("vpn_udp443",allowed).apply());
+            }
+        });
+        explain(stabilityCard,"Как работают настройки","Совместимый режим сохраняет IPv4, DNS по TCP через прокси и MTU 1280. UDP/443 можно включить отдельно. Другой IPv4 UDP доступен в обоих режимах. Чтобы изменить настройки, выключите личный VPN и включите его снова. Раздачу и MTProto можно оставить включёнными.");
+        LinearLayout authCard=card(pages.get(3),"","Порты и доступ");
+        LinearLayout proxyPortColumn=column(),mtPortColumn=column();
+        port=field(proxyPortColumn,"HTTP / SOCKS5",prefs.getString("port","10808"),InputType.TYPE_CLASS_NUMBER);
+        mtprotoPort=field(mtPortColumn,"MTPROTO",prefs.getString("mtproto_port","10809"),InputType.TYPE_CLASS_NUMBER);pair(authCard,proxyPortColumn,mtPortColumn);
+        requireAuth=new Switch(this);requireAuth.setText("Логин и пароль");requireAuth.setTextSize(14);requireAuth.setTextColor(INK);requireAuth.setMinHeight(dp(48));requireAuth.setChecked(prefs.getBoolean("auth",true));authCard.addView(requireAuth);
+        credentials=column();authCard.addView(credentials);
+        user=field(credentials,"Логин",prefs.getString("user","colpak"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        password=field(credentials,"Пароль",prefs.getString("password",""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        CheckBox show=new CheckBox(this);show.setText("Показать пароль");show.setTextColor(MUTED);credentials.addView(show);show.setOnCheckedChangeListener((b,on)->{password.setInputType(InputType.TYPE_CLASS_TEXT|(on?InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:InputType.TYPE_TEXT_VARIATION_PASSWORD));password.setSelection(password.length());});
+        requireAuth.setOnCheckedChangeListener((v,on)->{save();render();});
+        explain(authCard,"О доступе без пароля","Без авторизации прокси доступен устройствам вашей локальной сети. Защитите саму Wi-Fi-сеть паролем. Для изменения параметров остановите прокси; порты должны быть разными, от 1024 до 65535.");
+        LinearLayout serverSettings=card(pages.get(3),"","Подписка и серверы");
+        updateSubscription=button("Обновить",false);updateSubscription.setOnClickListener(v->importDialog(prefs.getString("subscription_url",""),true));
+        remove=button("Удалить сервер",false);remove.setOnClickListener(v->{
+            if(profiles.length()==0)return;
+            JSONArray snapshot=profiles;
+            int index=selectedServer;
+            new AlertDialog.Builder(this).setTitle("Удалить сервер?").setMessage("Он будет удалён из списка локаций.")
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Удалить",(d,w)->deleteLocations(snapshot,Collections.singleton(index))).show();
+        });pair(serverSettings,updateSubscription,remove);loadServers();
+        LinearLayout background=card(pages.get(3),"","Приложение");
+        Switch keepRunning=new Switch(this);
+        keepRunning.setText("Работать 24/7");
+        keepRunning.setTextColor(INK);
+        keepRunning.setMinHeight(dp(48));
+        keepRunning.setChecked(prefs.getBoolean(ProxyService.KEEP_RUNNING,false));
+        background.addView(keepRunning);
+        keepRunning.setOnCheckedChangeListener((view,enabled)->{
+            prefs.edit().putBoolean(ProxyService.KEEP_RUNNING,enabled).apply();
+            if(enabled)notificationPermission();
+            if(ProxyService.running || ProxyService.starting || ProxyService.hotspotOn || ProxyService.hotspotPending)
+                send(ProxyService.REFRESH_BACKGROUND);
+            if(PhoneVpnService.running || PhoneVpnService.starting){
+                try{startForegroundService(new Intent(this,PhoneVpnService.class).setAction(ProxyService.REFRESH_BACKGROUND));}
+                catch(Exception e){toast("Не удалось обновить режим VPN. Переподключите VPN.");}
+            }
+        });
+        background.addView(text("Восстанавливает включённые службы, если Android перезапустит их в фоне. Смахивание из недавних приложений оставляет раздачу включённой.",12,MUTED));
+        Button hide=button("Скрыть из недавних",false);
+        addButton(background,hide);
+        hide.setOnClickListener(v->hideFromRecents());
+        background.addView(text("Если раздача останавливается при смахивании, сверните окно этой кнопкой. Открыть приложение снова можно с главного экрана или из уведомления.",12,MUTED));
+        Button battery=button("Батарея",false);battery.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Разрешите работу в фоне").setMessage("В настройках батареи найдите «Колпак · Раздача» и выберите «Без ограничений». На iQOO также разрешите фоновую активность / автозапуск, если эти пункты доступны. Не нажимайте «Принудительно остановить».").setNegativeButton("Закрыть",null).setPositiveButton("Открыть настройки",(d,w)->openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)).show());
+        Button journal=button("Журнал",false);journal.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Диагностика").setMessage("Ядро: "+ProxyService.activeEngine+" · ARM64\nVLESS: Xray 26.11.9 / HY2: sing-box 1.12.12\n\n"+(ProxyService.logs().isEmpty()?"Записей пока нет.":ProxyService.logs())).setNeutralButton("Скопировать",(d,w)->{ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Диагностика прокси",ProxyService.logs());if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Журнал скопирован");}).setPositiveButton("Закрыть",null).show());
+        pair(background,battery,journal);
+        explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
+        TextView foot=text("КОЛПАК  1.9.8  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
+    }
+    private void togglePhoneVpn(){
+        if(PhoneVpnService.stopping){render();return;}
+        if(pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting){pendingPhoneVpn=false;PhoneVpnService.stop(this);render();return;}
+        if(!ProxyService.running && !ProxyService.starting){if(!saveAndValidate())return;notificationPermission();send(ProxyService.START);}
+        pendingPhoneVpn=true;pendingPhoneVpnSince=SystemClock.elapsedRealtime();maybeStartPhoneVpn();render();
+    }
+    private void maybeStartPhoneVpn(){
+        if(!pendingPhoneVpn || PhoneVpnService.stopping)return;
+        if(PhoneVpnService.running || PhoneVpnService.starting){pendingPhoneVpn=false;return;}
+        if(ProxyService.running){if(!hasWindowFocus())return;pendingPhoneVpn=false;try{Intent permission=android.net.VpnService.prepare(this);if(permission!=null)startActivityForResult(permission,41);else startPhoneVpnService();}catch(Exception e){toast("Не удалось запросить VPN: "+e.getMessage());}return;}
+        long elapsed=SystemClock.elapsedRealtime()-pendingPhoneVpnSince;
+        if((!ProxyService.starting && elapsed>1800) || elapsed>35000){pendingPhoneVpn=false;toast("VPN не включён: основной прокси не запустился. Проверьте журнал.");}
+    }
+    private void startPhoneVpnService(){if(!ProxyService.running){toast("Сначала запустите основной прокси");return;}try{startForegroundService(new Intent(this,PhoneVpnService.class));}catch(Exception e){toast("Не удалось включить VPN: "+e.getMessage());}}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==41){if(result==RESULT_OK)startPhoneVpnService();else toast("Android не выдал разрешение на VPN");}}
+    @Override protected void onSaveInstanceState(Bundle state){state.putInt("page",currentPage);state.putBoolean("pendingPhoneVpn",pendingPhoneVpn);state.putLong("pendingPhoneVpnSince",pendingPhoneVpnSince);super.onSaveInstanceState(state);}
+    private void toggleMTProto(){
+        if(ProxyService.mtgRunning || ProxyService.mtgStarting){prefs.edit().putBoolean("mtproto_enabled",false).apply();send(ProxyService.MT_STOP);return;}
+        try {
+            int number=Integer.parseInt(mtprotoPort.getText().toString());
+            int upstream=ProxyService.running?ProxyService.activePort:Integer.parseInt(port.getText().toString());
+            MTProtoConfig.validate(number,upstream,prefs.getString("mtproto_secret",""));
+            save();prefs.edit().putBoolean("mtproto_enabled",true).apply();
+            if(ProxyService.running)send(ProxyService.MT_START);
+            else {if(!saveAndValidate())return;notificationPermission();send(ProxyService.START);}
+        }catch(Exception e){toast(e instanceof NumberFormatException?"Порт MTProto должен быть числом":e.getMessage());}
+    }
+    private void telegramLink(boolean open){
+        if(!ProxyService.mtgRunning){toast("Сначала запустите MTProto");return;}
+        try {
+            String ip=chosenIp();if(ip.isEmpty())throw new IllegalArgumentException("Включите раздачу и выберите локальный IP в разделе подключения");
+            String link=MTProtoConfig.link(ip,ProxyService.mtgPort,ProxyService.mtgSecret);
+            if(open){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)));}catch(Exception e){toast("Откройте скопированную ссылку на устройстве с Telegram");}return;}
+            ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("MTProto Telegram",link);
+            if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Ссылка MTProto скопирована. Откройте её на подключённом устройстве");
+        }catch(Exception e){toast(e.getMessage());}
+    }
+    private void showMtprotoQr(){
+        if(!ProxyService.mtgRunning){toast("Сначала включите MTProto переключателем на главной");return;}
+        try{
+            String ip=chosenIp();if(ip.isEmpty())throw new IllegalArgumentException("Включите Wi-Fi или раздачу и выберите адрес в разделе «Раздача»");
+            String link=MTProtoConfig.link(ip,ProxyService.mtgPort,ProxyService.mtgSecret);
+            com.google.zxing.common.BitMatrix matrix=ProxyQr.encode(link,768);int width=matrix.getWidth(),height=matrix.getHeight();
+            int[] pixels=new int[width*height];for(int y=0;y<height;y++)for(int x=0;x<width;x++)pixels[y*width+x]=matrix.get(x,y)?0xff000000:0xffffffff;
+            android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(pixels,width,height,android.graphics.Bitmap.Config.ARGB_8888);
+            LinearLayout content=column();content.setPadding(dp(20),dp(8),dp(20),dp(8));
+            ImageView qr=new ImageView(this);android.graphics.drawable.BitmapDrawable qrDrawable=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);qrDrawable.setFilterBitmap(false);qrDrawable.setDither(false);qr.setImageDrawable(qrDrawable);qr.setAdjustViewBounds(true);qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setContentDescription("QR-код ссылки подключения MTProto");qr.setBackgroundColor(Color.WHITE);content.addView(qr,new LinearLayout.LayoutParams(-1,-2));
+            TextView endpoint=text(ip+":"+ProxyService.mtgPort,17,INK);endpoint.setGravity(Gravity.CENTER);endpoint.setTypeface(Typeface.MONOSPACE);gap(content,12);content.addView(endpoint);
+            TextView instruction=text("Подключите другое устройство к той же Wi-Fi-сети, отсканируйте код и подтвердите прокси в Telegram.",13,MUTED);instruction.setGravity(Gravity.CENTER);gap(content,8);content.addView(instruction);
+            ScrollView scroll=new ScrollView(this);scroll.addView(content);scroll.setFillViewport(false);
+            if(mtQrDialog!=null)mtQrDialog.dismiss();mtQrIdentity=link;
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle("QR-код MTProto").setView(scroll).setPositiveButton("Закрыть",null).setNeutralButton("Копировать ссылку",(d,w)->telegramLink(false)).create();mtQrDialog=dialog;dialog.show();
+        }catch(Exception e){toast("Не удалось показать QR: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()));}
+    }
+    private void openSystemHotspot(){
+        if(ProxyService.hotspotOn || ProxyService.hotspotPending) {
+            send(ProxyService.HOTSPOT_OFF);
+            toast("Локальная сеть отключается. Включите системную точку доступа и подключите устройства заново.");
+        }
+        try{startActivity(new Intent("android.settings.TETHER_SETTINGS"));}catch(Exception e){openSettings(Settings.ACTION_WIRELESS_SETTINGS);}
+    }
+    private void probeInternet(){
+        if(!ProxyService.running || probing){toast("Сначала запустите прокси");return;}
+        probing=true;render();
+        int attempt=++probeGeneration;
+        int number=ProxyService.activePort;boolean auth=ProxyService.activeAuth;
+        String login=ProxyService.activeUser,secret=ProxyService.activePassword;
+        new Thread(()->{
+            String message;
+            try{message=ProxyProbe.checkAll(number,auth,login,secret,phase->{if(attempt!=probeGeneration || !ProxyService.running)throw new java.util.concurrent.CancellationException("Прокси остановлен");ProxyService.diagnostic(phase);runOnUiThread(()->{if(attempt==probeGeneration){probePhase=phase;if(!isDestroyed())render();}});});}
+            catch(Exception e){message="Проверка через VPN-сервер не прошла:\n"+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())+"\n\nОткройте журнал: там есть DNS, доступность порта и обращения к серверу. Прямого выхода в обход прокси при этой проверке нет.";}
+            final String result=!ProxyService.running?"Проверка отменена: прокси остановлен.":message;
+            runOnUiThread(()->{if(attempt!=probeGeneration)return;probing=false;if(isFinishing() || isDestroyed())return;render();new AlertDialog.Builder(this).setTitle("Проверка интернета").setMessage(result).setPositiveButton("Закрыть",null).show();});
+        },"proxy-probe").start();
+    }
+    private void openSettings(String action){try{startActivity(new Intent(action));}catch(Exception e){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){toast("Откройте настройки Android вручную");}}}
+    private void loadServers(){selectedServer=Math.max(0,Math.min(prefs.getInt("selected",0),profiles.length()-1));showServer();}
+    private void setSpinner(Spinner target,List<String> labels){ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,labels){
+            @Override public View getView(int position,View convert,ViewGroup parent){TextView view=(TextView)super.getView(position,convert,parent);view.setTextColor(INK);view.setTextSize(16);view.setSingleLine(false);view.setMaxLines(2);view.setPadding(dp(10),dp(8),dp(8),dp(8));return view;}
+            @Override public View getDropDownView(int position,View convert,ViewGroup parent){TextView view=(TextView)super.getDropDownView(position,convert,parent);view.setTextColor(INK);view.setBackgroundColor(CARD);view.setPadding(dp(16),dp(16),dp(16),dp(16));return view;}
+        };adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);target.setAdapter(adapter);}
+    private void chooseRoute(boolean udp){
+        if(ProxyService.running || ProxyService.starting)return;
+        if(profiles.length()==0){importDialog("",false);return;}
+        int selected=udp?ProxyRoutes.find(profiles,prefs.getString(ProxyRoutes.UDP_PROFILE,"")):selectedServer;
+        JSONArray snapshot=profiles;
+        serverPicker=ServerPicker.show(this,snapshot,selected,udp?"Локация UDP":"Локация TCP",udp,index->{
+            if(ProxyService.running || ProxyService.starting){
+                toast("Остановите прокси перед сменой локации");
+                return;
+            }
+            if(profiles!=snapshot){toast("Список локаций изменился. Откройте его заново.");return;}
+            if(udp){
+                if(index<0)prefs.edit().remove(ProxyRoutes.UDP_PROFILE).apply();
+                else prefs.edit().putString(ProxyRoutes.UDP_PROFILE,profiles.optJSONObject(index).optString("link")).apply();
+            }else{
+                selectedServer=index;
+                prefs.edit().putInt("selected",index).apply();
+            }
+            showServer();
+        },indices->deleteLocations(snapshot,indices));
+    }
+
+    private boolean deleteLocations(JSONArray snapshot,Set<Integer> indices){
+        if(ProxyService.running || ProxyService.starting){
+            toast("Остановите прокси перед удалением локаций");
+            return false;
+        }
+        if(profiles!=snapshot){
+            toast("Список локаций изменился. Откройте его заново.");
+            return false;
+        }
+        JSONArray kept=new JSONArray();
+        int beforeSelected=0;
+        for(int i=0;i<profiles.length();i++){
+            if(indices.contains(i))continue;
+            if(i<selectedServer)beforeSelected++;
+            kept.put(profiles.opt(i));
+        }
+        int removed=profiles.length()-kept.length();
+        if(removed==0)return false;
+        int nextSelected=Math.max(0,Math.min(beforeSelected,kept.length()-1));
+        String udpLink=prefs.getString(ProxyRoutes.UDP_PROFILE,"");
+        int udpIndex=ProxyRoutes.find(profiles,udpLink);
+        SharedPreferences.Editor edit=prefs.edit().putString("profiles",kept.toString()).putInt("selected",nextSelected);
+        if(kept.length()==0 || (indices.contains(udpIndex) && ProxyRoutes.find(kept,udpLink)<0)){
+            edit.remove(ProxyRoutes.UDP_PROFILE);
+        }
+        profiles=kept;
+        edit.apply();
+        loadServers();
+        render();
+        toast("Локаций удалено: "+removed);
+        return true;
+    }
+
+    private void showServer(){
+        if(serverDetails==null || serverChoice==null)return;
+        JSONObject profile=profiles.optJSONObject(selectedServer);
+        String udpLink=prefs.getString(ProxyRoutes.UDP_PROFILE,"");
+        JSONObject udpProfile=profiles.optJSONObject(ProxyRoutes.find(profiles,udpLink));
+        if(udpLink.isEmpty())udpServerChoice.setText("UDP · как TCP  ›");
+        else if(udpProfile==null)udpServerChoice.setText("UDP · выберите локацию заново  ›");
+        else udpServerChoice.setText("UDP · "+ServerPicker.flag(udpProfile)+"  "+ServerPicker.title(udpProfile)+"  ›");
+        if(profile==null){
+            serverChoice.setText("TCP · выбрать локацию  ›");
+            serverDetails.setText("Ссылка VLESS, Hysteria2 или HTTPS-подписка");
+            return;
+        }
+        serverChoice.setText("TCP · "+ServerPicker.flag(profile)+"  "+ServerPicker.title(profile)+"  ›");
+        JSONObject outbound=profile.optJSONObject("outbound"),tls=outbound==null?null:outbound.optJSONObject("tls");
+        serverDetails.setText(ServerPicker.protocol(profile)+(tls!=null && tls.optBoolean("insecure")?"\nВнимание: проверка сертификата отключена":""));
+    }
+    private void importDialog(String initial,boolean autoFetch){
+        EditText input=new EditText(this);input.setHint("https://ваш-сайт/ссылка-подписки\nили vless://… / hy2://…");input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);input.setText(initial);input.setMinLines(4);input.setMaxLines(9);input.setPadding(dp(20),dp(10),dp(20),dp(10));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Импорт серверов / подписки").setMessage("Вставьте HTTPS-ссылку подписки либо список URI. Поддерживаются текстовые и Base64-подписки VLESS/Hysteria2.").setView(input).setNegativeButton("Отмена",null).setPositiveButton("Импортировать",null).create();
+        dialog.setOnShowListener(d->{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                String value=input.getText().toString().trim();
+                if(value.toLowerCase(Locale.ROOT).startsWith("https://")) {
+                    input.setEnabled(false);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);dialog.setMessage("Загружаю список серверов по HTTPS…");
+                    new Thread(()->{
+                        try {
+                            SubscriptionFetcher.Result result=SubscriptionFetcher.fetch(value);
+                            runOnUiThread(()->{
+                                if(isFinishing() || isDestroyed() || !dialog.isShowing())return;
+                                try {int added=mergeProfiles(result.profiles,value,result.status);dialog.dismiss();String summary="Серверов: "+result.profiles.size()+". Добавлено: "+added;if(result.skipped>0)new AlertDialog.Builder(this).setTitle("Подписка импортирована").setMessage(summary+"\nПропущено: "+result.skipped+"\n\n"+String.join("\n",result.warnings)).setPositiveButton("Закрыть",null).show();else toast(summary);}
+                                catch(Exception e){input.setEnabled(true);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);input.setError(e.getMessage());}
+                            });
+                        } catch(Exception e) {
+                            runOnUiThread(()->{if(isFinishing() || isDestroyed() || !dialog.isShowing())return;input.setEnabled(true);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);dialog.setMessage("Не удалось импортировать подписку");input.setError(e.getMessage()==null?"Ошибка загрузки HTTPS-подписки":e.getMessage());});
+                        }
+                    },"https-subscription").start();
+                } else {
+                    try{if(value.toLowerCase(Locale.ROOT).startsWith("http://"))throw new IllegalArgumentException("Используйте HTTPS-ссылку подписки");int added=mergeProfiles(LinkParser.parseMany(value),null,null);dialog.dismiss();toast("Добавлено серверов: "+added);}
+                    catch(Exception e){input.setError(e.getMessage()==null?"Проверьте ссылку":e.getMessage());}
+                }
+            });
+            if(autoFetch)dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });dialog.show();
+    }
+    private int mergeProfiles(List<JSONObject> parsed,String source,SubscriptionStatus subscription) throws Exception {
+        if(ProxyService.running || ProxyService.starting)throw new IllegalArgumentException("Остановите прокси перед обновлением серверов");
+        int selected=Math.max(0,selectedServer);
+        String previous=selected<profiles.length()?profiles.getJSONObject(selected).optString("link"):"";
+        JSONArray next=new JSONArray();
+        for(int i=0;i<profiles.length();i++){JSONObject old=profiles.getJSONObject(i);if(source==null || !source.equals(old.optString("subscription")))next.put(old);}
+        int added=0;
+        for(JSONObject item:parsed){boolean found=false;for(int i=0;i<next.length();i++)if(next.getJSONObject(i).optString("link").equals(item.getString("link")))found=true;if(!found){if(source!=null)item.put("subscription",source);next.put(item);added++;}}
+        if(next.length()>500)throw new IllegalArgumentException("Можно сохранить не более 500 серверов");
+        int newSelected=0;for(int i=0;i<next.length();i++)if(previous.equals(next.getJSONObject(i).optString("link")))newSelected=i;
+        profiles=next;SharedPreferences.Editor edit=prefs.edit().putString("profiles",profiles.toString()).putInt("selected",newSelected);if(source!=null){
+            edit.putString("subscription_url",source)
+                .putString("subscription_stats",subscription.toJson().toString())
+                .putLong("subscription_updated",System.currentTimeMillis());
+        }
+        edit.apply();loadServers();showSubscription();render();return added;
+    }
+    private String formatTraffic(long bytes){
+        return String.format(new Locale("ru"),"%.1f ГБ",bytes/1073741824.0);
+    }
+
+    private void showSubscription(){
+        subscriptionCard.setVisibility(prefs.getString("subscription_url","").isEmpty()?View.GONE:View.VISIBLE);
+        if(subscriptionCard.getVisibility()==View.GONE)return;
+        SubscriptionStatus status;
+        try{status=SubscriptionStatus.fromJson(new JSONObject(prefs.getString("subscription_stats","{}")));}
+        catch(JSONException e){status=SubscriptionStatus.parse(null,null);}
+        subscriptionName.setText(status.title.isEmpty()?"Последняя подписка":status.title);
+        String limit=status.limitBytes<0?"не указан":status.limitBytes==0?"без лимита":formatTraffic(status.limitBytes);
+        String used=status.usedBytes<0?"расход не указан":formatTraffic(status.usedBytes);
+        subscriptionTraffic.setText(used+" / "+limit);
+        boolean showProgress=status.usedBytes>=0 && status.limitBytes>0;
+        subscriptionProgress.setVisibility(showProgress?View.VISIBLE:View.GONE);
+        if(showProgress)subscriptionProgress.setProgress((int)Math.min(1000,1000.0*status.usedBytes/status.limitBytes));
+        java.text.DateFormat expiryFormat=new java.text.SimpleDateFormat("dd.MM.yyyy",new Locale("ru"));
+        if(status.expirySeconds>0){
+            long expiryMillis=status.expirySeconds*1000L;
+            String label=expiryMillis<=System.currentTimeMillis()?"Истекла ":"Действует до ";
+            subscriptionExpiry.setText(label+expiryFormat.format(new Date(expiryMillis)));
+        }else subscriptionExpiry.setText(status.expirySeconds==0?"Без срока действия":"Срок действия не указан");
+        long updated=prefs.getLong("subscription_updated",0);
+        java.text.DateFormat updatedFormat=new java.text.SimpleDateFormat("dd.MM.yyyy · HH:mm",new Locale("ru"));
+        subscriptionUpdated.setText(updated>0?"Обновлено "+updatedFormat.format(new Date(updated)):"Обновите подписку, чтобы получить данные");
+    }
+
+    private boolean saveAndValidate(){try{
+        if(profiles.length()==0)throw new IllegalArgumentException("Сначала импортируйте сервер");
+        String udpLink=prefs.getString(ProxyRoutes.UDP_PROFILE,"");
+        if(!udpLink.isEmpty() && ProxyRoutes.find(profiles,udpLink)<0)throw new IllegalArgumentException("Выберите UDP-локацию заново");
+        int number=Integer.parseInt(port.getText().toString());
+        LinkParser.engineConfig(LinkParser.parse(profiles.getJSONObject(selectedServer).getString("link")),number,user.getText().toString(),password.getText().toString(),requireAuth.isChecked());
+        save();return true;
+    }catch(Exception e){toast(e instanceof NumberFormatException?"Введите порт числом от 1024 до 65535":e.getMessage());return false;}}
+    private void save(){if(port!=null && user!=null && password!=null){SharedPreferences.Editor e=prefs.edit().putBoolean("auth",requireAuth.isChecked()).putString("port",port.getText().toString()).putString("user",user.getText().toString()).putString("password",password.getText().toString()).putInt("selected",Math.max(0,selectedServer));if(mtprotoPort!=null)e.putString("mtproto_port",mtprotoPort.getText().toString());e.apply();}}
+    private void toggleProxy(){++probeGeneration;probing=false;probePhase="";if(ProxyService.running || ProxyService.starting){send(ProxyService.STOP);return;}if(!saveAndValidate())return;notificationPermission();send(ProxyService.START);}
+    private void notificationPermission(){if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("notificationAsked",false)){prefs.edit().putBoolean("notificationAsked",true).apply();requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},32);}}
+    private void requestHotspot(){
+        String permission=Build.VERSION.SDK_INT>=33?Manifest.permission.NEARBY_WIFI_DEVICES:Manifest.permission.ACCESS_FINE_LOCATION;
+        if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED){hotspotAfterPermission=true;requestPermissions(new String[]{permission},31);return;}
+        notificationPermission();send(ProxyService.HOTSPOT);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==31 && hotspotAfterPermission){hotspotAfterPermission=false;if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)requestHotspot();else toast("Для создания Wi-Fi-сети нужно разрешение. Можно включить системную точку доступа.");}}
+    private void send(String action){try{startForegroundService(new Intent(this,ProxyService.class).setAction(action));render();}catch(Exception e){toast("Не удалось запустить службу: "+e.getMessage());}}
+    private void render(){
+        if(state==null)return;
+        if(mtQrDialog!=null && mtQrDialog.isShowing())try{if(!ProxyService.mtgRunning || !mtQrIdentity.equals(MTProtoConfig.link(chosenIp(),ProxyService.mtgPort,ProxyService.mtgSecret)))mtQrDialog.dismiss();}catch(Exception ignored){mtQrDialog.dismiss();}
+        boolean active=ProxyService.running || ProxyService.starting;
+        state.setText(ProxyService.running?"Прокси включён":ProxyService.starting?"Запускается…":"Прокси выключен");telegramQuick.setText(ProxyService.mtgRunning?"MTProto включён":ProxyService.mtgStarting?"Запускается…":"MTProto выключен");
+        int connectionMode=PhoneVpnService.stopping?3:PhoneVpnService.running?2:(pendingPhoneVpn || PhoneVpnService.starting)?1:0;
+        syncSwitch(vpnHome,0,pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting,!PhoneVpnService.stopping);syncSwitch(proxyHome,1,active,true);syncSwitch(mtHome,2,ProxyService.mtgRunning || ProxyService.mtgStarting,!ProxyService.starting);
+        connectionControl.state(connectionMode);connectionControl.setEnabled(connectionMode!=3);
+        connectionTitle.setText(connectionMode==2?"Подключён":connectionMode==1?"Подключение…":connectionMode==3?"Отключение…":"Не подключён");
+        connectionSubtitle.setText(connectionMode==2?"VPN работает для этого телефона":connectionMode==1?"Устанавливаем соединение":connectionMode==3?"Завершаем соединение":PhoneVpnService.status.startsWith("Ошибка")?PhoneVpnService.status:"Выберите сервер и подключитесь");
+        compatibleVpn.setEnabled(!PhoneVpnService.running && !PhoneVpnService.starting && !PhoneVpnService.stopping && !pendingPhoneVpn);
+        udp443.setEnabled(compatibleVpn.isEnabled());
+        start.setText(active?"Выключить прокси":"Включить прокси");credentials.setVisibility(requireAuth.isChecked()?View.VISIBLE:View.GONE);
+        serverChoice.setEnabled(!active);udpServerChoice.setEnabled(!active);port.setEnabled(!active);requireAuth.setEnabled(!active);user.setEnabled(!active && requireAuth.isChecked());password.setEnabled(!active && requireAuth.isChecked());importButton.setEnabled(!active);remove.setEnabled(!active && profiles.length()>0);
+        if(probe!=null){probe.setEnabled(ProxyService.running && !probing);probe.setText(probing?"Проверка…":"Проверить");}
+        if(refreshSubscription!=null)refreshSubscription.setEnabled(!active);
+        if(updateSubscription!=null)updateSubscription.setEnabled(!active && !prefs.getString("subscription_url","").isEmpty());
+        if(mtprotoToggle!=null){mtprotoToggle.setEnabled(!ProxyService.starting);mtprotoToggle.setText(ProxyService.mtgStarting?"Отменить запуск":ProxyService.mtgRunning?"Выключить MTProto":"Включить MTProto");mtprotoPort.setEnabled(!ProxyService.mtgRunning && !ProxyService.mtgStarting && !ProxyService.starting);mtprotoCopy.setEnabled(ProxyService.mtgRunning);mtprotoOpen.setEnabled(ProxyService.mtgRunning);mtprotoStatus.setText(ProxyService.mtgStatus);}
+        details.setText(ProxyService.status+(ProxyService.error.isEmpty()?"":"\n"+ProxyService.error)+(probePhase.isEmpty()?"":"\n"+probePhase));
+        hotspot.setText(ProxyService.hotspotPending?"Отменить":ProxyService.hotspotOn?"Выключить сеть":"Локальная сеть");hotspotDetails.setText(ProxyService.hotspotInfo);showAddress();
+    }
+    private void refreshAddresses(){
+        ArrayList<String> found=new ArrayList<>(), labels=new ArrayList<>();
+        try{Enumeration<NetworkInterface> interfaces=NetworkInterface.getNetworkInterfaces();while(interfaces!=null && interfaces.hasMoreElements()){
+            NetworkInterface n=interfaces.nextElement();String name=n.getName();if(!n.isUp() || n.isLoopback() || n.isPointToPoint() || name.matches("(?i)(tun|wg|rmnet|ccmni|pdp|wwan).*"))continue;
+            Enumeration<InetAddress> addrs=n.getInetAddresses();while(addrs.hasMoreElements()){InetAddress ip=addrs.nextElement();if(ip instanceof Inet4Address && (ip.isSiteLocalAddress() || ip.isLinkLocalAddress())){found.add(ip.getHostAddress());labels.add(ip.getHostAddress()+" · "+name);}}
+        }}catch(Exception ignored){}
+        String signature=labels.toString();if(signature.equals(ipSignature))return;
+        String selected=addresses.getSelectedItemPosition()>=0 && addresses.getSelectedItemPosition()<ips.size()?ips.get(addresses.getSelectedItemPosition()):"";
+        ips=found;ipSignature=signature;if(labels.isEmpty())labels.add("Нет адреса Wi-Fi / локальной сети");setSpinner(addresses,labels);if(found.contains(selected))addresses.setSelection(found.indexOf(selected));showAddress();
+    }
+    private String chosenIp(){int i=addresses.getSelectedItemPosition();return i>=0 && i<ips.size()?ips.get(i):"";}
+    private void showAddress(){if(addressText==null || addresses==null)return;String ip=chosenIp();String number=ProxyService.running?String.valueOf(ProxyService.activePort):port==null?prefs.getString("port","10808"):port.getText().toString();addressText.setText(ip.isEmpty()?"Нет адреса сети":ip+":"+number);}
+    private void copyConnection(){
+        String ip=chosenIp();if(ip.isEmpty()){toast("Сначала включите Wi-Fi-раздачу или подключитесь к локальной сети");return;}
+        if(!ProxyService.running){toast("Сначала запустите прокси");return;}
+        String value="Прокси: HTTP / SOCKS5\nАдрес: "+ip+"\nПорт: "+ProxyService.activePort+(ProxyService.activeAuth?"\nЛогин: "+ProxyService.activeUser+"\nПароль: "+ProxyService.activePassword:"\nАвторизация: без логина и пароля")+"\nПодключитесь к той же Wi-Fi / локальной сети.";
+        ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Данные прокси",value);
+        if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Данные подключения скопированы");
+    }
+    private void toast(String value){Toast.makeText(this,value==null?"Ошибка":value,Toast.LENGTH_LONG).show();}
+    private boolean setRecentsVisibility(boolean visible) {
+        ActivityManager manager=getSystemService(ActivityManager.class);
+        if(manager==null)return false;
+        for(ActivityManager.AppTask task:manager.getAppTasks()){
+            ActivityManager.RecentTaskInfo info=task.getTaskInfo();
+            if(info==null)continue;
+            int id=Build.VERSION.SDK_INT>=29?info.taskId:info.id;
+            if(id==getTaskId()){
+                task.setExcludeFromRecents(!visible);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void hideFromRecents() {
+        try{
+            save();
+            if(setRecentsVisibility(false)){
+                if(moveTaskToBack(true))return;
+                setRecentsVisibility(true);
+            }
+        }catch(RuntimeException e){
+            try{setRecentsVisibility(true);}catch(RuntimeException ignored){}
+        }
+        toast("Не удалось скрыть карточку. Сверните приложение кнопкой «Домой».");
+    }
+
+    @Override protected void onResume(){super.onResume();try{setRecentsVisibility(true);}catch(RuntimeException ignored){}if(ambient!=null)ambient.foreground(true);if(connectionControl!=null)connectionControl.foreground(currentPage==0);handler.removeCallbacks(refresh);handler.post(refresh);}
+    @Override protected void onDestroy(){if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();super.onDestroy();}
+    @Override protected void onPause(){for(DisclosureView panel:disclosures)panel.finish();vpnHome.finish();proxyHome.finish();mtHome.finish();if(ambient!=null)ambient.foreground(false);if(bottomNavigation!=null)bottomNavigation.finish();for(NavigationItem item:navigation)item.finish();++transitionGeneration;for(int i=0;i<pages.size();i++){LinearLayout page=pages.get(i);page.animate().cancel();page.animate().withEndAction(null);page.setAlpha(1);page.setTranslationX(0);page.setScaleX(1);page.setScaleY(1);page.setVisibility(i==currentPage?View.VISIBLE:View.GONE);}if(connectionControl!=null)connectionControl.foreground(false);save();handler.removeCallbacks(refresh);super.onPause();}
+}

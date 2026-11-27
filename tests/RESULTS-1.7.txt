@@ -1,0 +1,5 @@
+PASS Android Java/resources/DEX/APK build
+PASS APK v2/v3 signature, unchanged signing key
+PASS 16 KiB ZIP alignment
+PASS byte comparison: networking services and native engines unchanged from 1.6.1
+NOT TESTED on-device compact layout, font scaling and animation appearance

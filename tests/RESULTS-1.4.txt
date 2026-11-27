@@ -1,0 +1,13 @@
+PASS MTProto FakeTLS and obfuscated2 bidirectional relay via SOCKS5 (auth=False), media DC sign preserved
+PASS wrong MTProto secret rejected; fronting also uses SOCKS5
+PASS unavailable SOCKS upstream fails without direct fallback
+PASS MTProto FakeTLS and obfuscated2 bidirectional relay via SOCKS5 (auth=True), media DC sign preserved
+PASS wrong MTProto secret rejected; fronting also uses SOCKS5
+PASS unavailable SOCKS upstream fails without direct fallback
+
+PASS repeated complete local bridge test with and without SOCKS authentication
+PASS MTProtoConfigTest: secret, link, auth escaping and port validation
+PASS mtg FakeTLS, obfuscated2, SOCKS, LAN address and half-close Go tests
+PASS Java/DEX/APK build, original signer, three Android ARM64 engines, 16 KiB ZIP alignment
+NOT TESTED: real Telegram client on user phone, physical Android MTProto lifecycle
+NOT IMPLEMENTED: transparent hotspot routing or automatically opening captive portal

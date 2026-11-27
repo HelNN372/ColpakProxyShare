@@ -1,0 +1,129 @@
+diff --git a/internal/cli/run_proxy.go b/internal/cli/run_proxy.go
+index 6b621d0..bb34e30 100644
+--- a/internal/cli/run_proxy.go
++++ b/internal/cli/run_proxy.go
+@@ -211,6 +211,11 @@ func makeEventStream(conf *config.Config, logger mtglib.Logger) (mtglib.EventStr
+ }
+ 
+ func warnSNIMismatch(conf *config.Config, ntw mtglib.Network, log mtglib.Logger) {
++	// Colpak modification (2026-11-13): a LAN endpoint intentionally does
++	// not match the public cover hostname; avoid a direct system-DNS probe.
++	if os.Getenv("COLPAK_LAN_ONLY") == "1" {
++		return
++	}
+ 	host := conf.Secret.Host
+ 	if host == "" {
+ 		return
+diff --git a/mtglib/accept.go b/mtglib/accept.go
+index 95c179b..c9b2fab 100644
+--- a/mtglib/accept.go
++++ b/mtglib/accept.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"errors"
+ 	"net"
++	"os"
+ 	"syscall"
+ 	"time"
+ )
+@@ -68,6 +69,11 @@ func acceptWithRetry(ctx context.Context, listener net.Listener, logger Logger)
+ 	for {
+ 		conn, err := listener.Accept()
+ 		if err == nil {
++			// Colpak modification (2026-11-13): app listeners are LAN-only.
++			if os.Getenv("COLPAK_LAN_ONLY") == "1" && !colpakLANAddress(conn.RemoteAddr()) {
++				conn.Close()
++				continue
++			}
+ 			return conn, nil
+ 		}
+ 
+@@ -99,3 +105,8 @@ func acceptWithRetry(ctx context.Context, listener net.Listener, logger Logger)
+ 		}
+ 	}
+ }
++
++func colpakLANAddress(address net.Addr) bool {
++	peer, ok := address.(*net.TCPAddr)
++	return ok && (peer.IP.IsPrivate() || peer.IP.IsLoopback() || peer.IP.IsLinkLocalUnicast())
++}
+diff --git a/mtglib/internal/relay/relay.go b/mtglib/internal/relay/relay.go
+index e734b71..14fc985 100644
+--- a/mtglib/internal/relay/relay.go
++++ b/mtglib/internal/relay/relay.go
+@@ -38,8 +38,10 @@ func pump(log Logger, src, dst essentials.Conn, direction string) {
+ 	buf := acquireBuffer()
+ 	defer releaseBuffer(buf)
+ 
+-	defer src.CloseRead()  //nolint: errcheck
+-	defer dst.CloseWrite() //nolint: errcheck
++	// Colpak fix (2026-11-13): io.CopyBuffer writes into src and reads
++	// from dst. Close those halves, leaving the reverse response path open.
++	defer src.CloseWrite() //nolint: errcheck
++	defer dst.CloseRead()  //nolint: errcheck
+ 
+ 	n, err := io.CopyBuffer(src, dst, *buf)
+ 
+diff --git a/mtglib/proxy.go b/mtglib/proxy.go
+index 2cfd34d..578c69a 100644
+--- a/mtglib/proxy.go
++++ b/mtglib/proxy.go
+@@ -5,6 +5,7 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"net"
++	"os"
+ 	"strconv"
+ 	"sync"
+ 	"time"
+@@ -12,10 +13,10 @@ import (
+ 	"github.com/9seconds/mtg/v2/essentials"
+ 	"github.com/9seconds/mtg/v2/mtglib/internal/dc"
+ 	"github.com/9seconds/mtg/v2/mtglib/internal/doppel"
+-	"github.com/9seconds/mtg/v2/mtglib/obfuscation"
+ 	"github.com/9seconds/mtg/v2/mtglib/internal/relay"
+ 	"github.com/9seconds/mtg/v2/mtglib/internal/tls"
+ 	"github.com/9seconds/mtg/v2/mtglib/internal/tls/fake"
++	"github.com/9seconds/mtg/v2/mtglib/obfuscation"
+ 	"github.com/panjf2000/ants/v2"
+ )
+ 
+@@ -90,14 +91,19 @@ func (p *Proxy) ServeConn(conn essentials.Conn) {
+ 		return
+ 	}
+ 
+-	clientConn, err := p.doppelGanger.NewConn(ctx.clientConn)
+-	if err != nil {
+-		ctx.logger.InfoError("cannot wrap into doppelganger connection", err)
+-		return
++	if os.Getenv("COLPAK_LAN_ONLY") == "1" {
++		// Colpak LAN mode (2026-11-13): synchronous FakeTLS records need no
++		// internet traffic shaping and cannot lose queued bytes on peer EOF.
++		ctx.clientConn = tls.New(ctx.clientConn, false, true)
++	} else {
++		clientConn, err := p.doppelGanger.NewConn(ctx.clientConn)
++		if err != nil {
++			ctx.logger.InfoError("cannot wrap into doppelganger connection", err)
++			return
++		}
++		defer clientConn.Stop()
++		ctx.clientConn = clientConn
+ 	}
+-	defer clientConn.Stop()
+-
+-	ctx.clientConn = clientConn
+ 
+ 	if err := p.doObfuscatedHandshake(ctx); err != nil {
+ 		ctx.logger.InfoError("obfuscated handshake is failed", err)
+@@ -308,8 +314,9 @@ func (p *Proxy) doDomainFronting(ctx *streamContext, conn *connRewind) {
+ 	p.eventStream.Send(p.ctx, NewEventDomainFronting(ctx.streamID))
+ 	conn.Rewind()
+ 
+-	nativeDialer := p.network.NativeDialer()
+-	fConn, err := nativeDialer.DialContext(ctx, "tcp", p.DomainFrontingAddress())
++	// Colpak modification (2026-11-13): fronting must use the configured
++	// SOCKS network too; never bypass the user's selected VPN outbound.
++	fConn, err := p.network.DialContext(ctx, "tcp", p.DomainFrontingAddress())
+ 	if err != nil {
+ 		p.logger.WarningError("cannot dial to the fronting domain", err)
+ 

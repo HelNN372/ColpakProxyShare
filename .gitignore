@@ -1,0 +1,17 @@
+/.gradle/
+/.idea/
+/build/
+/app/build/
+/app/src/main/jniLibs/
+/signing/
+/core-source/
+/mtg-source/
+/xray-source/
+/tests/out/
+/local.properties
+*.apk
+*.idsig
+*.jks
+*.p12
+*.keystore
+*.log

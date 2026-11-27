@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+APP_ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$APP_ROOT"
+SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [[ -z "$SDK_ROOT" ]]; then echo 'Set ANDROID_HOME to an SDK with platforms;android-35 and build-tools;35.0.0' >&2; exit 1; fi
+BT="$SDK_ROOT/build-tools/35.0.0"
+ANDROID_JAR="$SDK_ROOT/platforms/android-35/android.jar"
+JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}"
+if [[ -f android-core-sources.tar.gz &&
+      ( ! -f core-source/go.mod || ! -f xray-source/go.mod || ! -f mtg-source/go.mod ) ]]; then
+    tar -xzf android-core-sources.tar.gz --skip-old-files
+fi
+mkdir -p build/generated build/classes build/dex build/stage/lib/arm64-v8a signing
+if [[ ! -f app/src/main/jniLibs/arm64-v8a/libsingbox.so ]]; then ./build-core.sh; fi
+if [[ ! -f app/src/main/jniLibs/arm64-v8a/libxray.so ]]; then ./build-xray.sh; fi
+if [[ ! -f app/src/main/jniLibs/arm64-v8a/libmtg.so ]]; then ./build-mtg.sh; fi
+"$BT/aapt2" compile --dir app/src/main/res -o build/resources.zip
+python3 - <<'PY'
+from pathlib import Path
+manifest=Path('app/src/main/AndroidManifest.xml').read_text()
+Path('build/AndroidManifest.xml').write_text(manifest.replace('<manifest ', '<manifest package="ru.colpak.share" ', 1))
+PY
+"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --version-code 21 --version-name 1.9.8 build/resources.zip
+find app/src/main/java build/generated -name '*.java' > build/sources.txt
+"${JAVA_BIN}javac" --release 8 -Xlint:-options -encoding UTF-8 -cp "$ANDROID_JAR:app/libs/*" -d build/classes @build/sources.txt
+"${JAVA_BIN}jar" cf build/app-classes.jar -C build/classes .
+"$BT/d8" --lib "$ANDROID_JAR" --min-api 26 --output build/dex build/app-classes.jar app/libs/*.jar
+cp build/base.apk build/unsigned.apk
+cp build/dex/classes.dex build/stage/
+cp app/src/main/jniLibs/arm64-v8a/*.so build/stage/lib/arm64-v8a/
+(cd build/stage && zip -q -r ../unsigned.apk classes.dex lib)
+"$BT/zipalign" -P 16 -f 4 build/unsigned.apk build/aligned.apk
+if [[ ! -f signing/colpak.p12 ]]; then
+    "${JAVA_BIN}keytool" -genkeypair -keystore signing/colpak.p12 -storetype PKCS12 -alias colpak -storepass local-colpak-build -keypass local-colpak-build -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Colpak Proxy Share Local Build'
+fi
+"$BT/apksigner" sign --ks signing/colpak.p12 --ks-key-alias colpak --ks-pass pass:local-colpak-build --key-pass pass:local-colpak-build --out build/ColpakProxyShare.apk build/aligned.apk
+"$BT/apksigner" verify --verbose build/ColpakProxyShare.apk
+echo "APK: $APP_ROOT/build/ColpakProxyShare.apk"

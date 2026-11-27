@@ -1,0 +1,4 @@
+PASS Android Java/resources/DEX/APK build
+PASS APK signature v2/v3, signing certificate matches prior version
+PASS 16 KiB ZIP alignment
+NOT TESTED device rendering, keyboard/insets and server list scrolling on physical phone

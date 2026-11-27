@@ -1,0 +1,125 @@
+--- a/option/tun.go
++++ b/option/tun.go
+@@ -11,6 +11,8 @@
+ )
+ 
+ type TunInboundOptions struct {
++	// Colpak: received from Android VpnService via a private Unix socket, never JSON.
++	FileDescriptor         int                              `json:"-"`
+ 	InterfaceName          string                           `json:"interface_name,omitempty"`
+ 	MTU                    uint32                           `json:"mtu,omitempty"`
+ 	Address                badoption.Listable[netip.Prefix] `json:"address,omitempty"`
+--- a/protocol/tun/inbound.go
++++ b/protocol/tun/inbound.go
+@@ -132,7 +132,7 @@
+ 
+ 	platformInterface := service.FromContext[platform.Interface](ctx)
+ 	tunMTU := options.MTU
+-	enableGSO := C.IsLinux && options.Stack == "gvisor" && platformInterface == nil && tunMTU > 0 && tunMTU < 49152
++	enableGSO := options.FileDescriptor == 0 && C.IsLinux && options.Stack == "gvisor" && platformInterface == nil && tunMTU > 0 && tunMTU < 49152
+ 	if tunMTU == 0 {
+ 		if platformInterface != nil && platformInterface.UnderNetworkExtension() {
+ 			// In Network Extension, when MTU exceeds 4064 (4096-UTUN_IF_HEADROOM_SIZE), the performance of tun will drop significantly, which may be a system bug.
+@@ -192,6 +192,7 @@
+ 		logger:         logger,
+ 		inboundOptions: options.InboundOptions,
+ 		tunOptions: tun.Options{
++			FileDescriptor:           options.FileDescriptor,
+ 			Name:                     options.InterfaceName,
+ 			MTU:                      tunMTU,
+ 			GSO:                      enableGSO,
+--- a/cmd/sing-box/cmd_run.go
++++ b/cmd/sing-box/cmd_run.go
+@@ -126,6 +126,14 @@
+ 	options, err := readConfigAndMerge()
+ 	if err != nil {
+ 		return nil, nil, err
++	}
++	// Colpak: Android owns the TUN interface; this process receives a dup FD.
++	bridge, err := receiveColpakTunFD(&options)
++	if err != nil {
++		return nil, nil, err
++	}
++	if bridge != nil {
++		defer bridge.Close()
+ 	}
+ 	if disableColor {
+ 		if options.Log == nil {
+@@ -163,6 +171,13 @@
+ 		cancel()
+ 		return nil, nil, E.Cause(err, "start service")
+ 	}
++	if bridge != nil {
++		if _, err = bridge.Write([]byte{'R'}); err != nil {
++			instance.Close()
++			cancel()
++			return nil, nil, E.Cause(err, "acknowledge Android VPN")
++		}
++	}
+ 	return instance, cancel, nil
+ }
+ 
+--- a/cmd/sing-box/colpak_tun_unix.go
++++ b/cmd/sing-box/colpak_tun_unix.go
+@@ -0,0 +1,48 @@
++//go:build linux
++
++package main
++
++import (
++    "fmt"
++    "net"
++    "os"
++    "time"
++    "github.com/sagernet/sing-box/option"
++    "golang.org/x/sys/unix"
++)
++
++func receiveColpakTunFD(options *option.Options)(*net.UnixConn,error){
++    name:=os.Getenv("COLPAK_TUN_FD_SOCKET")
++    if name=="" {return nil,nil}
++    var target *option.TunInboundOptions
++    for _, inbound:=range options.Inbounds {
++        if inbound.Type=="tun" {
++            if target!=nil{return nil,fmt.Errorf("Android VPN expects one TUN inbound")}
++            target,_=inbound.Options.(*option.TunInboundOptions)
++        }
++    }
++    if target==nil{return nil,fmt.Errorf("Android VPN has no TUN inbound")}
++    conn,err:=net.DialUnix("unix",nil,&net.UnixAddr{Name:"\x00"+name,Net:"unix"})
++    if err!=nil{return nil,fmt.Errorf("connect Android VPN bridge: %w",err)}
++    success:=false
++    defer func(){if !success{conn.Close()}}()
++    raw,err:=conn.SyscallConn();if err!=nil{return nil,err}
++    var uid uint32
++    var peerErr error
++    if err=raw.Control(func(fd uintptr){var peer *unix.Ucred;peer,peerErr=unix.GetsockoptUcred(int(fd),unix.SOL_SOCKET,unix.SO_PEERCRED);if peerErr==nil{uid=peer.Uid}});err!=nil{return nil,err}
++    if peerErr!=nil || uid!=uint32(os.Getuid()){return nil,fmt.Errorf("Android VPN bridge peer UID mismatch")}
++    conn.SetReadDeadline(time.Now().Add(10*time.Second))
++    data:=make([]byte,1);control:=make([]byte,unix.CmsgSpace(4*4))
++    n,cn,flags,_,err:=conn.ReadMsgUnix(data,control)
++    if err!=nil{return nil,fmt.Errorf("receive VPN descriptor: %w",err)}
++    messages,err:=unix.ParseSocketControlMessage(control[:cn]);if err!=nil{return nil,err}
++    var fds []int
++    for _, message:=range messages{received,e:=unix.ParseUnixRights(&message);if e==nil{fds=append(fds,received...)}}
++    if n!=1 || data[0]!='T' || len(fds)!=1 || flags&unix.MSG_CTRUNC!=0 {
++        for _, fd:=range fds{unix.Close(fd)}
++        return nil,fmt.Errorf("invalid Android VPN descriptor message")
++    }
++    unix.CloseOnExec(fds[0]);target.FileDescriptor=fds[0]
++    conn.SetDeadline(time.Time{});success=true
++    return conn,nil
++}
+--- a/cmd/sing-box/colpak_tun_other.go
++++ b/cmd/sing-box/colpak_tun_other.go
+@@ -0,0 +1,10 @@
++//go:build !linux
++
++package main
++
++import (
++    "net"
++    "github.com/sagernet/sing-box/option"
++)
++
++func receiveColpakTunFD(options *option.Options)(*net.UnixConn,error){return nil,nil}

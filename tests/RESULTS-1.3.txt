@@ -1,0 +1,30 @@
+PASS Xray grpc: HTTP, CONNECT/TLS, SOCKS5, UDP and invalid-password rejection
+PASS Xray xhttp-auto: HTTP, CONNECT/TLS, SOCKS5, UDP and invalid-password rejection
+PASS Xray xhttp-packet-up: HTTP, CONNECT/TLS, SOCKS5, UDP and invalid-password rejection
+PASS Xray xhttp-stream-up: HTTP, CONNECT/TLS, SOCKS5, UDP and invalid-password rejection
+PASS Xray xhttp-stream-one: HTTP, CONNECT/TLS, SOCKS5, UDP and invalid-password rejection
+PASS Xray tcp: HTTP, CONNECT/TLS, SOCKS5, UDP and invalid-password rejection
+PASS Xray XHTTP without auth: HTTP, CONNECT/TLS, SOCKS5 and readiness
+PASS VLESS Reality/gRPC without client auth: http, HTTP and TLS without Proxy-Authorization
+PASS VLESS Reality/gRPC without client auth: socks5h, HTTP and TLS without Proxy-Authorization
+PASS VLESS Reality/gRPC without client auth: readiness negotiation without password
+PASS HY2 without client auth: http, HTTP and TLS without Proxy-Authorization
+PASS HY2 without client auth: socks5h, HTTP and TLS without Proxy-Authorization
+PASS HY2 without client auth: readiness negotiation without password
+PASS VLESS + gRPC + Reality: http, TCP, TLS/CONNECT, invalid password rejection
+PASS VLESS + gRPC + Reality: socks5h, TCP, TLS/CONNECT, invalid password rejection
+PASS VLESS + gRPC + Reality: SOCKS5 UDP relay
+PASS HY2 + Salamander: http, TCP, TLS/CONNECT, invalid password rejection
+PASS HY2 + Salamander: socks5h, TCP, TLS/CONNECT, invalid password rejection
+PASS HY2 + Salamander: SOCKS5 UDP relay
+PASS unauthenticated SOCKS rejected
+PASS no direct fallback when VPN server is unavailable
+PASS Xray no direct fallback when VPN server is unavailable
+
+PASS ParserTest: 26 assertions
+PASS XrayConfigTest: 19 assertions
+PASS SubscriptionTest: 20 assertions
+PASS ProxyProbeTest: auth, CONNECT and failure path
+PASS Java/DEX/APK build, original signer, two embedded ARM64 PIE engines, 16 KiB ZIP alignment
+BLOCKED: private subscription download requires explicit user permission under automatic review
+NOT TESTED: physical Android and user mobile/VPN server

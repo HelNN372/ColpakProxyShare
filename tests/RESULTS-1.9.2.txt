@@ -1,0 +1,22 @@
+PASS gVisor stack with inherited unprivileged test packet descriptor; Android SCM_RIGHTS handoff untested
+PASS DNS A over SOCKS TCP; AAAA/HTTPS return empty without bypass
+PASS UDP/443 receives immediate ICMP unreachable for TCP fallback
+PASS UDP/443 and non-DNS IPv6 rejected inside TUN
+PASS other IPv4 UDP remains available
+PASS TCP SYN/ACK/data through VPN TUN -> same SOCKS5 port; no additional proxy listener
+PASS gVisor stack with inherited unprivileged test packet descriptor; Android SCM_RIGHTS handoff untested
+PASS DNS A over SOCKS TCP; AAAA/HTTPS return empty without bypass
+PASS UDP/443 receives immediate ICMP unreachable for TCP fallback
+PASS UDP/443 and non-DNS IPv6 rejected inside TUN
+PASS other IPv4 UDP remains available
+PASS TCP SYN/ACK/data through VPN TUN -> same SOCKS5 port; no additional proxy listener
+PASS gVisor stack with inherited unprivileged test packet descriptor; Android SCM_RIGHTS handoff untested
+PASS IPv4 UDP/DNS packets through VPN TUN -> existing shared SOCKS5 (auth=True) -> response
+PASS IPv6 UDP/DNS packets through the same VPN/SOCKS5 path
+PASS TCP SYN/ACK/data through VPN TUN -> same SOCKS5 port; no additional proxy listener
+PASS gVisor stack with inherited unprivileged test packet descriptor; Android SCM_RIGHTS handoff untested
+PASS IPv4 UDP/DNS packets through VPN TUN -> existing shared SOCKS5 (auth=False) -> response
+PASS IPv6 UDP/DNS packets through the same VPN/SOCKS5 path
+PASS TCP SYN/ACK/data through VPN TUN -> same SOCKS5 port; no additional proxy listener
+PASS Android APK Java/DEX/resources build, signature v2/v3 and 16 KiB ZIP alignment
+NOT TESTED physical Android device, actual user server, Fragment availability or original failure reproduction

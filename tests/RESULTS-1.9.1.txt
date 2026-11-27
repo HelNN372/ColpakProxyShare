@@ -1,0 +1,4 @@
+PASS 18 MTProto QR encode/decode round trips, exact endpoint/port/secret preservation
+PASS Android Java/resources/DEX/APK build
+PASS APK signature v2/v3 and 16 KiB ZIP alignment
+NOT TESTED actual camera scanning and dialog layout on phone
