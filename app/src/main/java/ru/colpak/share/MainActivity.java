@@ -83,7 +83,8 @@ public class MainActivity extends Activity {
     private Button refreshSubscription;
     private Dialog serverPicker,mtQrDialog;
     private String mtQrIdentity="";
-    private TextView state,details,serverDetails,hotspotDetails,addressText;
+    private TextView state,details,serverDetails,hotspotDetails,addressText,pacAddress,pacHint;
+    private Button pacCopy;
     private Button start,hotspot,remove,importButton,updateSubscription;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private ArrayList<String> ips=new ArrayList<>();
@@ -180,6 +181,14 @@ public class MainActivity extends Activity {
         addressText=text("",22,INK);addressText.setTypeface(Typeface.create("monospace",Typeface.NORMAL));addressText.setTextIsSelectable(true);addressText.setPadding(0,dp(8),0,dp(8));connectCard.addView(addressText);
         Button copy=button("Копировать",false);copy.setOnClickListener(v->copyConnection());Button refreshIp=button("Обновить",false);refreshIp.setOnClickListener(v->{ipSignature="";refreshAddresses();});pair(connectCard,copy,refreshIp);
         explain(connectCard,"Как подключить устройство","Подключитесь к той же Wi-Fi-сети. В настройках Wi-Fi укажите HTTP-прокси: адрес и порт этого телефона. При отсутствии полей логина и пароля выключите авторизацию в параметрах. Системный Wi-Fi-прокси работает не для всех приложений.");
+        LinearLayout pacCard=card(pages.get(1),"","Авто · адрес автоматической конфигурации");
+        pacAddress=text("",16,INK);pacAddress.setTextIsSelectable(true);pacCard.addView(pacAddress);
+        pacHint=text("",12,MUTED);pacCard.addView(pacHint);
+        pacCopy=button("Копировать адрес PAC",false);addButton(pacCard,pacCopy);
+        pacCopy.setOnClickListener(v->{String url=pacUrl();if(url.isEmpty())return;
+            ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("PAC",url));toast("Адрес автоматической конфигурации скопирован");});
+        explain(pacCard,"Как подключить автоматически","В Wi-Fi или параметрах прокси клиента выберите Авто / PAC и вставьте адрес. PAC не передаёт логин и пароль и не является VPN для всех приложений. При отсутствии поддержки авторизации используйте доверенную сеть и при необходимости отключите авторизацию вручную.");
         LinearLayout wifiCard=card(pages.get(1),"","Wi-Fi");
         Button systemWifi=button("Точка доступа",false);systemWifi.setOnClickListener(v->openSystemHotspot());hotspot=button("Локальная сеть",false);hotspot.setOnClickListener(v->{if(ProxyService.hotspotOn || ProxyService.hotspotPending)send(ProxyService.HOTSPOT_OFF);else requestHotspot();});pair(wifiCard,systemWifi,hotspot);
         hotspotDetails=text("",12,MUTED);hotspotDetails.setTextIsSelectable(true);gap(wifiCard,10);wifiCard.addView(hotspotDetails);
@@ -536,7 +545,11 @@ public class MainActivity extends Activity {
         ips=found;ipSignature=signature;if(labels.isEmpty())labels.add("Нет адреса Wi-Fi / локальной сети");setSpinner(addresses,labels);if(found.contains(selected))addresses.setSelection(found.indexOf(selected));showAddress();
     }
     private String chosenIp(){int i=addresses.getSelectedItemPosition();return i>=0 && i<ips.size()?ips.get(i):"";}
-    private void showAddress(){if(addressText==null || addresses==null)return;String ip=chosenIp();String number=ProxyService.running?String.valueOf(ProxyService.activePort):port==null?prefs.getString("port","10808"):port.getText().toString();addressText.setText(ip.isEmpty()?"Нет адреса сети":ip+":"+number);}
+    private void showAddress(){if(addressText==null || addresses==null)return;String ip=chosenIp();String number=ProxyService.running?String.valueOf(ProxyService.activePort):port==null?prefs.getString("port","10808"):port.getText().toString();addressText.setText(ip.isEmpty()?"Нет адреса сети":ip+":"+number);
+        if(pacAddress!=null){String url=pacUrl();pacAddress.setText(url.isEmpty()?"Запустите прокси и выберите локальный IP":url);
+            pacCopy.setEnabled(!url.isEmpty());pacHint.setText(ProxyService.running && ProxyService.activeAuth?"PAC не содержит пароль. Клиент должен поддерживать авторизацию HTTP-прокси.":"Вставьте адрес в поле автоматической конфигурации прокси.");
+        }}
+    private String pacUrl(){String ip=chosenIp();int p=ProxyService.pacPort;return ProxyService.running && p>0 && !ip.isEmpty()?"http://"+ip+":"+p+"/proxy.pac":"";}
     private void copyConnection(){
         String ip=chosenIp();if(ip.isEmpty()){toast("Сначала включите Wi-Fi-раздачу или подключитесь к локальной сети");return;}
         if(!ProxyService.running){toast("Сначала запустите прокси");return;}
