@@ -17,10 +17,12 @@ public final class ShizukuNetworkService extends Binder {
         data.enforceInterface(DESCRIPTOR);
         if(Binder.getCallingUid()!=context.getApplicationInfo().uid)throw new SecurityException("Unexpected caller");
         String result;
+        final long identity=Binder.clearCallingIdentity();
         try{
             if(code==1)result=diagnose();
             else result=tether(code==2);
         }catch(Throwable e){Throwable cause=e instanceof InvocationTargetException && e.getCause()!=null?e.getCause():e;result="Ошибка: "+cause.getClass().getSimpleName()+": "+cause.getMessage();}
+        finally{Binder.restoreCallingIdentity(identity);}
         reply.writeNoException();reply.writeString(result);return true;
     }
     private String diagnose()throws Exception{
@@ -47,7 +49,7 @@ public final class ShizukuNetworkService extends Binder {
         String[] status={"Android не подтвердил запуск"};
         Object cb=Proxy.newProxyInstance(callback.getClassLoader(),new Class<?>[]{callback},(p,m,args)->{
             if(m.getName().equals("onTetheringStarted")){status[0]="Системная раздача запущена";latch.countDown();}
-            else if(m.getName().equals("onTetheringFailed")){status[0]="Android отклонил запуск: "+args[0];latch.countDown();}
+            else if(m.getName().equals("onTetheringFailed")){status[0]="Android отклонил запуск: "+args[0]+(Integer.valueOf(14).equals(args[0])?" (нет разрешения на управление раздачей)":"");latch.countDown();}
             else if(m.getName().equals("hashCode"))return System.identityHashCode(p);
             else if(m.getName().equals("equals"))return p==args[0];
             else if(m.getName().equals("toString"))return "Colpak tether callback";
