@@ -85,6 +85,8 @@ public class MainActivity extends Activity {
     private String mtQrIdentity="";
     private TextView state,details,serverDetails,hotspotDetails,addressText,pacAddress,pacHint;
     private Button pacCopy;
+    private TextView ddnsInfo,ddnsPacAddress;
+    private Button ddnsPacCopy;
     private Button start,hotspot,remove,importButton,updateSubscription;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private ArrayList<String> ips=new ArrayList<>();
@@ -188,6 +190,9 @@ public class MainActivity extends Activity {
         pacCopy.setOnClickListener(v->{String url=pacUrl();if(url.isEmpty())return;
             ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText("PAC",url));toast("Адрес автоматической конфигурации скопирован");});
+        ddnsPacAddress=text("",14,INK);ddnsPacAddress.setTextIsSelectable(true);pacCard.addView(ddnsPacAddress);
+        ddnsPacCopy=button("Копировать постоянный адрес",false);addButton(pacCard,ddnsPacCopy);
+        ddnsPacCopy.setOnClickListener(v->{String url=domainPacUrl();if(!url.isEmpty()){((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("PAC",url));toast("Адрес скопирован");}});
         explain(pacCard,"Как подключить автоматически","В Wi-Fi или параметрах прокси клиента выберите Авто / PAC и вставьте адрес. PAC не передаёт логин и пароль и не является VPN для всех приложений. При отсутствии поддержки авторизации используйте доверенную сеть и при необходимости отключите авторизацию вручную.");
         LinearLayout wifiCard=card(pages.get(1),"","Wi-Fi");
         Button systemWifi=button("Точка доступа",false);systemWifi.setOnClickListener(v->openSystemHotspot());hotspot=button("Локальная сеть",false);hotspot.setOnClickListener(v->{if(ProxyService.hotspotOn || ProxyService.hotspotPending)send(ProxyService.HOTSPOT_OFF);else requestHotspot();});pair(wifiCard,systemWifi,hotspot);
@@ -230,6 +235,23 @@ public class MainActivity extends Activity {
         CheckBox show=new CheckBox(this);show.setText("Показать пароль");show.setTextColor(MUTED);credentials.addView(show);show.setOnCheckedChangeListener((b,on)->{password.setInputType(InputType.TYPE_CLASS_TEXT|(on?InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:InputType.TYPE_TEXT_VARIATION_PASSWORD));password.setSelection(password.length());});
         requireAuth.setOnCheckedChangeListener((v,on)->{save();render();});
         explain(authCard,"О доступе без пароля","Без авторизации прокси доступен устройствам вашей локальной сети. Защитите саму Wi-Fi-сеть паролем. Для изменения параметров остановите прокси; порты должны быть разными, от 1024 до 65535.");
+        LinearLayout ddnsCard=card(pages.get(3),"","Cloudflare DDNS · постоянный PAC");
+        Switch ddnsEnabled=new Switch(this);ddnsEnabled.setText("Обновлять DNS автоматически");ddnsEnabled.setTextColor(INK);ddnsEnabled.setChecked(prefs.getBoolean(CloudflareDdns.ENABLED,false));ddnsCard.addView(ddnsEnabled);
+        EditText domain=field(ddnsCard,"Поддомен",prefs.getString(CloudflareDdns.DOMAIN,""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        EditText zone=field(ddnsCard,"Cloudflare Zone ID",prefs.getString(CloudflareDdns.ZONE,""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText token=field(ddnsCard,"API Token (DNS Edit)",prefs.getString(CloudflareDdns.TOKEN,""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        token.setSaveEnabled(false);
+        ddnsInfo=text("",12,MUTED);ddnsCard.addView(ddnsInfo);
+        Button ddnsSave=button("Сохранить и выбрать текущую сеть",false);addButton(ddnsCard,ddnsSave);
+        ddnsEnabled.setOnCheckedChangeListener((v,on)->{if(!on){prefs.edit().putBoolean(CloudflareDdns.ENABLED,false).apply();ProxyService.ddnsReadyDomain="";render();}});
+        ddnsSave.setOnClickListener(v->{try{
+            String name=domain.getText().toString().trim().toLowerCase(Locale.ROOT),z=zone.getText().toString().trim(),t=token.getText().toString().trim();
+            String iface=CloudflareDdns.interfaceFor(chosenIp());
+            if(ddnsEnabled.isChecked() && (!CloudflareDdns.validDomain(name)||!z.matches("[0-9a-fA-F]{32}")||t.isEmpty()||iface.isEmpty()))throw new IllegalArgumentException("Укажите поддомен, Zone ID, токен и выберите локальный IP в разделе Раздача");
+            prefs.edit().putBoolean(CloudflareDdns.ENABLED,ddnsEnabled.isChecked()).putString(CloudflareDdns.DOMAIN,name).putString(CloudflareDdns.ZONE,z).putString(CloudflareDdns.TOKEN,t).putString(CloudflareDdns.IFACE,iface).apply();
+            ProxyService.ddnsReadyDomain="";toast("Настройки сохранены");render();
+        }catch(Exception e){toast(e.getMessage());}});
+        explain(ddnsCard,"Как работает DDNS","Используйте отдельный поддомен и токен с правом DNS Edit только для своей зоны. Запись A будет публичной, DNS only, TTL 60. В DNS передаётся локальный IP; из интернета прокси не открывается. При смене интерфейса выберите сеть заново. Некоторые DNS блокируют частные IP. IP-ссылка остаётся резервным вариантом.");
         LinearLayout serverSettings=card(pages.get(3),"","Подписка и серверы");
         updateSubscription=button("Обновить",false);updateSubscription.setOnClickListener(v->importDialog(prefs.getString("subscription_url",""),true));
         remove=button("Удалить сервер",false);remove.setOnClickListener(v->{
@@ -546,9 +568,12 @@ public class MainActivity extends Activity {
     }
     private String chosenIp(){int i=addresses.getSelectedItemPosition();return i>=0 && i<ips.size()?ips.get(i):"";}
     private void showAddress(){if(addressText==null || addresses==null)return;String ip=chosenIp();String number=ProxyService.running?String.valueOf(ProxyService.activePort):port==null?prefs.getString("port","10808"):port.getText().toString();addressText.setText(ip.isEmpty()?"Нет адреса сети":ip+":"+number);
+        if(ddnsInfo!=null)ddnsInfo.setText(ProxyService.ddnsStatus);
+        if(ddnsPacAddress!=null){String domain=domainPacUrl();ddnsPacAddress.setText(domain.isEmpty()?"":domain);ddnsPacAddress.setVisibility(domain.isEmpty()?View.GONE:View.VISIBLE);ddnsPacCopy.setVisibility(domain.isEmpty()?View.GONE:View.VISIBLE);}
         if(pacAddress!=null){String url=pacUrl();pacAddress.setText(url.isEmpty()?"Запустите прокси и выберите локальный IP":url);
             pacCopy.setEnabled(!url.isEmpty());pacHint.setText(ProxyService.running && ProxyService.activeAuth?"PAC не содержит пароль. Клиент должен поддерживать авторизацию HTTP-прокси.":"Вставьте адрес в поле автоматической конфигурации прокси.");
         }}
+    private String domainPacUrl(){String name=ProxyService.ddnsReadyDomain;return ProxyService.running && ProxyService.pacPort==10810 && prefs.getBoolean(CloudflareDdns.ENABLED,false) && !name.isEmpty()?"http://"+name+":10810/proxy.pac":"";}
     private String pacUrl(){String ip=chosenIp();int p=ProxyService.pacPort;return ProxyService.running && p>0 && !ip.isEmpty()?"http://"+ip+":"+p+"/proxy.pac":"";}
     private void copyConnection(){
         String ip=chosenIp();if(ip.isEmpty()){toast("Сначала включите Wi-Fi-раздачу или подключитесь к локальной сети");return;}
