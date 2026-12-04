@@ -32,14 +32,35 @@ public class ProxyService extends Service {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile Process core;
-    private PacServer pac;
+    private volatile PacServer pac;
+    private final ScheduledExecutorService ddnsWorker=Executors.newSingleThreadScheduledExecutor();
+    public static volatile String ddnsStatus="DDNS выключен", ddnsReadyDomain="";
+    private String ddnsLast="";
+    private long ddnsLastTime;
+    private void syncDdns(){
+        try{
+            SharedPreferences p=getSharedPreferences("share",MODE_PRIVATE);
+            if(!running || pacPort!=10810 || !p.getBoolean(CloudflareDdns.ENABLED,false)){
+                ddnsReadyDomain="";{PacServer current=pac;if(current!=null)current.domain="";}ddnsLast="";ddnsStatus=p.getBoolean(CloudflareDdns.ENABLED,false)?"Ожидание прокси и порта PAC 10810":"DDNS выключен";return;
+            }
+            String domain=p.getString(CloudflareDdns.DOMAIN,""),zone=p.getString(CloudflareDdns.ZONE,""),token=p.getString(CloudflareDdns.TOKEN,"");
+            String ip=CloudflareDdns.addressFor(p.getString(CloudflareDdns.IFACE,""));
+            if(ip.isEmpty()){ddnsReadyDomain="";ddnsLast="";ddnsStatus="Ожидание выбранного сетевого интерфейса";return;}
+            String key=domain+"|"+zone+"|"+ip+"|"+token.hashCode();
+            if(key.equals(ddnsLast) && SystemClock.elapsedRealtime()-ddnsLastTime<300000 && domain.equals(ddnsReadyDomain))return;
+            ddnsReadyDomain="";ddnsStatus="Обновление DNS…";
+            CloudflareDdns.update(zone,token,domain,ip);
+            if(destroyed || !running || !p.getBoolean(CloudflareDdns.ENABLED,false) || !domain.equals(p.getString(CloudflareDdns.DOMAIN,"")) || !token.equals(p.getString(CloudflareDdns.TOKEN,"")) || !zone.equals(p.getString(CloudflareDdns.ZONE,"")))return;
+            ddnsLast=key;ddnsLastTime=SystemClock.elapsedRealtime();ddnsReadyDomain=domain;PacServer current=pac;if(current!=null)current.domain=domain;ddnsStatus="DNS обновлён: "+ip;
+        }catch(Exception e){ddnsReadyDomain="";ddnsLast="";ddnsStatus="Ошибка DDNS: "+(e instanceof IOException?e.getMessage():"проверьте настройки");}
+    }
     public static volatile int pacPort=0;
     private synchronized void startPac(int port,int token){
         stopPac();
         if(destroyed || token!=generation)return;
         try{pac=new PacServer(port);pacPort=pac.port();log("PAC: порт "+pacPort);}catch(IOException e){log("PAC недоступен: "+e.getMessage());}
     }
-    private synchronized void stopPac(){pacPort=0;if(pac!=null){pac.close();pac=null;}}
+    private synchronized void stopPac(){ddnsReadyDomain="";pacPort=0;if(pac!=null){pac.close();pac=null;}}
     private volatile Process splitBridge;
     private volatile Process mtg;
     private volatile int mtgGeneration=0;
@@ -56,6 +77,7 @@ public class ProxyService extends Service {
     }
     @Override public void onCreate() {
         super.onCreate(); destroyed=false;
+        ddnsWorker.scheduleWithFixedDelay(this::syncDdns,0,15,TimeUnit.SECONDS);
         NotificationChannel ch=new NotificationChannel("proxy","Раздача прокси",NotificationManager.IMPORTANCE_LOW);
         ch.setDescription("Работа локального прокси и Wi-Fi в фоне");
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
@@ -346,7 +368,7 @@ public class ProxyService extends Service {
     private void finishIfIdle() { if(!running && !starting && !hotspotOn && !hotspotPending) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); } }
     @Override public void onDestroy() {
         log("Android завершает службу прокси; ядро работало="+running);
-        destroyed=true; ++generation; ++mtgGeneration; stopPac();
+        destroyed=true; ++generation; ++mtgGeneration; stopPac(); ddnsWorker.shutdownNow(); ddnsReadyDomain="";
         Process oldMtg=mtg;mtg=null;if(oldMtg!=null)oldMtg.destroyForcibly();mtgRunning=false;mtgStarting=false;mtgSecret="";mtgStatus="MTProto выключен";new File(getFilesDir(),"mtg.toml").delete();
         stopHotspot(); Process old=core; core=null; if(old!=null) old.destroyForcibly();
         stopSplitBridge();
