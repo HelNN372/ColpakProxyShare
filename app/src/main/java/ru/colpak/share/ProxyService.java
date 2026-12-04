@@ -58,7 +58,10 @@ public class ProxyService extends Service {
     private synchronized void startPac(int port,int token){
         stopPac();
         if(destroyed || token!=generation)return;
-        try{pac=new PacServer(port);pacPort=pac.port();log("PAC: порт "+pacPort);}catch(IOException e){log("PAC недоступен: "+e.getMessage());}
+        try{pac=new PacServer(port,()->{
+            SharedPreferences preferences=getSharedPreferences("share",MODE_PRIVATE);
+            return (preferences.getBoolean(PacServer.BYPASS_RU,false)?"ru,su,xn--p1ai,":"")+preferences.getString(PacServer.BYPASS_CUSTOM,"");
+        });pacPort=pac.port();log("PAC: порт "+pacPort);}catch(IOException e){log("PAC недоступен: "+e.getMessage());}
     }
     private synchronized void stopPac(){ddnsReadyDomain="";pacPort=0;if(pac!=null){pac.close();pac=null;}}
     private volatile Process splitBridge;
