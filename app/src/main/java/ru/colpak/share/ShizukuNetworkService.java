@@ -36,10 +36,20 @@ public final class ShizukuNetworkService extends Binder {
         return out.toString();
     }
     private String tether(boolean start)throws Exception{
-        Context shell=context.createPackageContext("com.android.shell",0);
-        Object manager=shell.getSystemService("tethering");
-        if(manager==null)throw new IllegalStateException("TetheringManager unavailable");
+        final int uid=android.os.Process.myUid();
+        if(uid!=2000)throw new SecurityException("Ожидается Shizuku shell UID 2000");
+        final String pkg="com.android.shell";
+        if(context.getPackageManager().getApplicationInfo(pkg,0).uid!=uid)throw new SecurityException("Несовпадение UID shell");
+        Context shell=new android.content.ContextWrapper(context.createPackageContext(pkg,0)){
+            @Override public String getPackageName(){return pkg;}
+            public String getOpPackageName(){return pkg;}
+            @Override public String getAttributionTag(){return null;}
+        };
         Class<?> type=Class.forName("android.net.TetheringManager");
+        java.lang.reflect.Method service=Class.forName("android.os.ServiceManager").getMethod("getService",String.class);
+        java.util.function.Supplier<IBinder> connector=()->{try{return (IBinder)service.invoke(null,"tethering");}catch(Exception e){throw new IllegalStateException(e);}};
+        Object manager=type.getConstructor(Context.class,java.util.function.Supplier.class).newInstance(shell,connector);
+        android.util.Log.i("ColpakShizuku","Tethering context: "+shell.getPackageName()+" UID="+uid);
         if(!start){type.getMethod("stopTethering",int.class).invoke(manager,0);return "Запрос остановки отправлен Android";}
         Class<?> request=Class.forName("android.net.TetheringManager$TetheringRequest");
         Class<?> builder=Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
