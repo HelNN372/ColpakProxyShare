@@ -1,0 +1,60 @@
+package ru.colpak.share;
+
+import android.content.Context;
+import android.os.*;
+import java.io.*;
+import java.lang.reflect.*;
+import java.util.concurrent.*;
+
+public final class ShizukuNetworkService extends Binder {
+    static final String DESCRIPTOR="ru.colpak.share.ShizukuNetwork";
+    private final Context context;
+    public ShizukuNetworkService(Context context){this.context=context;}
+    @Override protected boolean onTransact(int code,Parcel data,Parcel reply,int flags)throws RemoteException {
+        if(code==1598968902){reply.writeString(DESCRIPTOR);return true;}
+        if(code==16777115){System.exit(0);return true;}
+        if(code<1 || code>3)return super.onTransact(code,data,reply,flags);
+        data.enforceInterface(DESCRIPTOR);
+        if(Binder.getCallingUid()!=context.getApplicationInfo().uid)throw new SecurityException("Unexpected caller");
+        String result;
+        try{
+            if(code==1)result=diagnose();
+            else result=tether(code==2);
+        }catch(Throwable e){Throwable cause=e instanceof InvocationTargetException && e.getCause()!=null?e.getCause():e;result="Ошибка: "+cause.getClass().getSimpleName()+": "+cause.getMessage();}
+        reply.writeNoException();reply.writeString(result);return true;
+    }
+    private String diagnose()throws Exception{
+        StringBuilder out=new StringBuilder("UID: "+android.os.Process.myUid()+"\n");
+        java.util.Enumeration<java.net.NetworkInterface> interfaces=java.net.NetworkInterface.getNetworkInterfaces();
+        while(interfaces!=null && interfaces.hasMoreElements()){
+            java.net.NetworkInterface n=interfaces.nextElement();
+            if(!n.isUp() || !n.getName().matches("(ap_br_.*|softap.*|wlan.*)"))continue;
+            for(java.net.InetAddress a:java.util.Collections.list(n.getInetAddresses()))if(a instanceof java.net.Inet4Address && a.isSiteLocalAddress())out.append(n.getName()).append(": ").append(a.getHostAddress()).append('\n');
+        }
+        return out.toString();
+    }
+    private String tether(boolean start)throws Exception{
+        Context shell=context.createPackageContext("com.android.shell",0);
+        Object manager=shell.getSystemService("tethering");
+        if(manager==null)throw new IllegalStateException("TetheringManager unavailable");
+        Class<?> type=Class.forName("android.net.TetheringManager");
+        if(!start){type.getMethod("stopTethering",int.class).invoke(manager,0);return "Запрос остановки отправлен Android";}
+        Class<?> request=Class.forName("android.net.TetheringManager$TetheringRequest");
+        Class<?> builder=Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
+        Object req=builder.getMethod("build").invoke(builder.getConstructor(int.class).newInstance(0));
+        Class<?> callback=Class.forName("android.net.TetheringManager$StartTetheringCallback");
+        CountDownLatch latch=new CountDownLatch(1);
+        String[] status={"Android не подтвердил запуск"};
+        Object cb=Proxy.newProxyInstance(callback.getClassLoader(),new Class<?>[]{callback},(p,m,args)->{
+            if(m.getName().equals("onTetheringStarted")){status[0]="Системная раздача запущена";latch.countDown();}
+            else if(m.getName().equals("onTetheringFailed")){status[0]="Android отклонил запуск: "+args[0];latch.countDown();}
+            else if(m.getName().equals("hashCode"))return System.identityHashCode(p);
+            else if(m.getName().equals("equals"))return p==args[0];
+            else if(m.getName().equals("toString"))return "Colpak tether callback";
+            return null;
+        });
+        Executor executor=Runnable::run;
+        type.getMethod("startTethering",request,Executor.class,callback).invoke(manager,req,executor,cb);
+        latch.await(8,TimeUnit.SECONDS);return status[0];
+    }
+}

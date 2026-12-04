@@ -21,11 +21,16 @@ from pathlib import Path
 manifest=Path('app/src/main/AndroidManifest.xml').read_text()
 Path('build/AndroidManifest.xml').write_text(manifest.replace('<manifest ', '<manifest package="ru.colpak.share" ', 1))
 PY
-"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --version-code 21 --version-name 1.9.8 build/resources.zip
+"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --version-code 22 --version-name 1.9.9 build/resources.zip
+mkdir -p build/shizuku
+for module in api provider aidl shared; do
+    curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/dev/rikka/shizuku/$module/13.1.5/$module-13.1.5.aar" -o "build/shizuku/$module.aar"
+    unzip -p "build/shizuku/$module.aar" classes.jar > "build/shizuku/$module.jar"
+done
 find app/src/main/java build/generated -name '*.java' > build/sources.txt
-"${JAVA_BIN}javac" --release 8 -Xlint:-options -encoding UTF-8 -cp "$ANDROID_JAR:app/libs/*" -d build/classes @build/sources.txt
+"${JAVA_BIN}javac" --release 8 -Xlint:-options -encoding UTF-8 -cp "$ANDROID_JAR:app/libs/*:build/shizuku/*" -d build/classes @build/sources.txt
 "${JAVA_BIN}jar" cf build/app-classes.jar -C build/classes .
-"$BT/d8" --lib "$ANDROID_JAR" --min-api 26 --output build/dex build/app-classes.jar app/libs/*.jar
+"$BT/d8" --lib "$ANDROID_JAR" --min-api 26 --output build/dex build/app-classes.jar app/libs/*.jar build/shizuku/*.jar
 cp build/base.apk build/unsigned.apk
 cp build/dex/classes.dex build/stage/
 cp app/src/main/jniLibs/arm64-v8a/*.so build/stage/lib/arm64-v8a/

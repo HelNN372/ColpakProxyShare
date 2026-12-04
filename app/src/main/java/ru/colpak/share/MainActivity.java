@@ -19,6 +19,7 @@ import java.security.SecureRandom;
 import java.util.*;
 
 public class MainActivity extends Activity {
+    private ShizukuNetwork shizukuNetwork;
     private static final int BG=0xff101116, CARD=0xff1b1d27, INK=0xfff3f1fa, MUTED=0xffa8a6b9, ACCENT=0xffc2b3ff;
     private final ArrayList<LinearLayout> pages=new ArrayList<>();
     private final ArrayList<NavigationItem> navigation=new ArrayList<>();
@@ -269,6 +270,14 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Отмена",null)
                 .setPositiveButton("Удалить",(d,w)->deleteLocations(snapshot,Collections.singleton(index))).show();
         });pair(serverSettings,updateSubscription,remove);loadServers();
+        LinearLayout shCard=card(pages.get(3),"","Shizuku · расширенная раздача");
+        TextView shStatus=text("",13,MUTED);shCard.addView(shStatus);
+        shizukuNetwork=new ShizukuNetwork(this,shStatus);
+        Button shConnect=button("Подключить Shizuku",false);addButton(shCard,shConnect);shConnect.setOnClickListener(v->shizukuNetwork.connect());
+        Button shDiag=button("Диагностика сети",false);addButton(shCard,shDiag);shDiag.setOnClickListener(v->shizukuNetwork.call(1));
+        Button shStart=button("Включить раздачу",false),shStop=button("Выключить",false);pair(shCard,shStart,shStop);
+        shStart.setOnClickListener(v->shizukuNetwork.call(2));shStop.setOnClickListener(v->shizukuNetwork.call(3));
+        explain(shCard,"Экспериментальный режим","Нужен запущенный Shizuku и разрешение. Управление раздачей зависит от Android и прошивки. При ошибке используйте системные настройки Wi-Fi. Фиксированный IP не обещается; PAC/DDNS работают независимо.");
         LinearLayout background=card(pages.get(3),"","Приложение");
         Switch keepRunning=new Switch(this);
         keepRunning.setText("Работать 24/7");
@@ -619,6 +628,6 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onResume(){super.onResume();try{setRecentsVisibility(true);}catch(RuntimeException ignored){}if(ambient!=null)ambient.foreground(true);if(connectionControl!=null)connectionControl.foreground(currentPage==0);handler.removeCallbacks(refresh);handler.post(refresh);}
-    @Override protected void onDestroy(){if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();super.onDestroy();}
+    @Override protected void onDestroy(){if(shizukuNetwork!=null)shizukuNetwork.close();if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();super.onDestroy();}
     @Override protected void onPause(){for(DisclosureView panel:disclosures)panel.finish();vpnHome.finish();proxyHome.finish();mtHome.finish();if(ambient!=null)ambient.foreground(false);if(bottomNavigation!=null)bottomNavigation.finish();for(NavigationItem item:navigation)item.finish();++transitionGeneration;for(int i=0;i<pages.size();i++){LinearLayout page=pages.get(i);page.animate().cancel();page.animate().withEndAction(null);page.setAlpha(1);page.setTranslationX(0);page.setScaleX(1);page.setScaleY(1);page.setVisibility(i==currentPage?View.VISIBLE:View.GONE);}if(connectionControl!=null)connectionControl.foreground(false);save();handler.removeCallbacks(refresh);super.onPause();}
 }
