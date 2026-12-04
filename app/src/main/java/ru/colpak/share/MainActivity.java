@@ -235,6 +235,13 @@ public class MainActivity extends Activity {
         CheckBox show=new CheckBox(this);show.setText("Показать пароль");show.setTextColor(MUTED);credentials.addView(show);show.setOnCheckedChangeListener((b,on)->{password.setInputType(InputType.TYPE_CLASS_TEXT|(on?InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:InputType.TYPE_TEXT_VARIATION_PASSWORD));password.setSelection(password.length());});
         requireAuth.setOnCheckedChangeListener((v,on)->{save();render();});
         explain(authCard,"О доступе без пароля","Без авторизации прокси доступен устройствам вашей локальной сети. Защитите саму Wi-Fi-сеть паролем. Для изменения параметров остановите прокси; порты должны быть разными, от 1024 до 65535.");
+        LinearLayout bypassCard=card(pages.get(3),"","PAC · исключения прокси");
+        Switch bypassRu=new Switch(this);bypassRu.setText("Домены .ru, .su, .рф напрямую");bypassRu.setTextColor(INK);bypassRu.setChecked(prefs.getBoolean(PacServer.BYPASS_RU,false));bypassCard.addView(bypassRu);
+        bypassRu.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(PacServer.BYPASS_RU,on).apply();toast("Обновите PAC на клиентском устройстве");});
+        EditText customBypass=field(bypassCard,"Другие домены через запятую",prefs.getString(PacServer.BYPASS_CUSTOM,""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        Button bypassSave=button("Сохранить исключения",false);addButton(bypassCard,bypassSave);
+        bypassSave.setOnClickListener(v->{try{String rules=PacServer.normalizeDomains(customBypass.getText().toString());if(!rules.isEmpty() && rules.split(",").length>97)throw new IllegalArgumentException("Максимум 97 своих исключений");prefs.edit().putString(PacServer.BYPASS_CUSTOM,rules).apply();customBypass.setText(rules);toast("Исключения сохранены. Обновите PAC на клиенте.");}catch(Exception e){toast(e.getMessage());}});
+        explain(bypassCard,"Как работают исключения","Только для клиентов с автоматической конфигурацией PAC: выбранные домены и их поддомены идут напрямую, все остальные через прокси. Нужна системная точка доступа с интернетом; в локальной сети без интернета исключения могут не открываться. Личный VPN, ручной прокси и MTProto не меняются.");
         LinearLayout ddnsCard=card(pages.get(3),"","Cloudflare DDNS · постоянный PAC");
         Switch ddnsEnabled=new Switch(this);ddnsEnabled.setText("Обновлять DNS автоматически");ddnsEnabled.setTextColor(INK);ddnsEnabled.setChecked(prefs.getBoolean(CloudflareDdns.ENABLED,false));ddnsCard.addView(ddnsEnabled);
         EditText domain=field(ddnsCard,"Поддомен",prefs.getString(CloudflareDdns.DOMAIN,""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
