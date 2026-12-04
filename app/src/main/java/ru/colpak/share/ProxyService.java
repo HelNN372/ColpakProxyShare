@@ -32,6 +32,14 @@ public class ProxyService extends Service {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile Process core;
+    private PacServer pac;
+    public static volatile int pacPort=0;
+    private synchronized void startPac(int port,int token){
+        stopPac();
+        if(destroyed || token!=generation)return;
+        try{pac=new PacServer(port);pacPort=pac.port();log("PAC: порт "+pacPort);}catch(IOException e){log("PAC недоступен: "+e.getMessage());}
+    }
+    private synchronized void stopPac(){pacPort=0;if(pac!=null){pac.close();pac=null;}}
     private volatile Process splitBridge;
     private volatile Process mtg;
     private volatile int mtgGeneration=0;
@@ -182,7 +190,7 @@ public class ProxyService extends Service {
                         PhoneVpnService.stop(this);
                         ++mtgGeneration;Process bridge=mtg;mtg=null;if(bridge!=null)bridge.destroyForcibly();mtgRunning=false;mtgStarting=false;mtgSecret="";mtgStatus="MTProto остановлен вместе с основным прокси";new File(getFilesDir(),"mtg.toml").delete();
                         getSharedPreferences("share",MODE_PRIVATE).edit().remove(RESUME_PROXY).apply();
-                        running=false; starting=false; status="Прокси остановился"; error="Ядро завершилось, код "+code+". Откройте журнал.";
+                        stopPac(); running=false; starting=false; status="Прокси остановился"; error="Ядро завершилось, код "+code+". Откройте журнал.";
                         core=null; stopSplitBridge(); new File(getFilesDir(),"active.json").delete(); update(); finishIfIdle();
                     }
                 }); } catch(InterruptedException ignored) { Thread.currentThread().interrupt(); }
@@ -192,11 +200,12 @@ public class ProxyService extends Service {
             if(!ready || !process.isAlive() || (mixed && (splitBridge==null || !splitBridge.isAlive()))) throw new IOException("Не удалось запустить прокси на порту "+port+". Возможно, порт занят.");
             activePort=port; activeAuth=authenticate; activeUser=authenticate?user:""; activePassword=authenticate?password:""; activeProfile=profile.getString("name");
             running=true; starting=false; status="Прокси слушает · "+activeProfile;
+            startPac(port,token);
             log("Локальный прокси запущен; "+(authenticate?"авторизация проверена.":"режим без пароля.")+" Для проверки VPN-сервера нажмите «Проверить интернет через прокси».");
             main.post(this::update);
             if(p.getBoolean("mtproto_enabled",false) && token==generation && !destroyed){mtgStarting=true;mtgStatus="Запуск MTProto…";startMtg(++mtgGeneration);}
         } catch(Exception e) {
-            if(process!=null) process.destroy(); stopSplitBridge(); core=null; running=false; starting=false;
+            stopPac(); if(process!=null) process.destroy(); stopSplitBridge(); core=null; running=false; starting=false;
             if(token==generation && !destroyed) { getSharedPreferences("share",MODE_PRIVATE).edit().remove(RESUME_PROXY).apply(); error=e.getMessage()==null?"Ошибка запуска":e.getMessage(); status="Ошибка запуска"; log(error); }
             new File(getFilesDir(),"active.json").delete();
             main.post(()->{ update(); finishIfIdle(); });
@@ -259,6 +268,7 @@ public class ProxyService extends Service {
         new File(getFilesDir(),"split-xray.json").delete();
     }
     private void stopCore() {
+        stopPac();
         PhoneVpnService.stop(this);
         stopMtg();
         Process old=core; core=null;
@@ -336,7 +346,7 @@ public class ProxyService extends Service {
     private void finishIfIdle() { if(!running && !starting && !hotspotOn && !hotspotPending) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); } }
     @Override public void onDestroy() {
         log("Android завершает службу прокси; ядро работало="+running);
-        destroyed=true; ++generation; ++mtgGeneration;
+        destroyed=true; ++generation; ++mtgGeneration; stopPac();
         Process oldMtg=mtg;mtg=null;if(oldMtg!=null)oldMtg.destroyForcibly();mtgRunning=false;mtgStarting=false;mtgSecret="";mtgStatus="MTProto выключен";new File(getFilesDir(),"mtg.toml").delete();
         stopHotspot(); Process old=core; core=null; if(old!=null) old.destroyForcibly();
         stopSplitBridge();
