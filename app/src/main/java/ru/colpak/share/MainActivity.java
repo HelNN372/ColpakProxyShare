@@ -304,7 +304,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Диагностика").setMessage("Ядро: "+ProxyService.activeEngine+" · ARM64\nVLESS: Xray 26.11.9 / HY2: sing-box 1.12.12\n\n"+(ProxyService.logs().isEmpty()?"Записей пока нет.":ProxyService.logs())).setNeutralButton("Скопировать",(d,w)->{ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Диагностика прокси",ProxyService.logs());if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Журнал скопирован");}).setPositiveButton("Закрыть",null).show());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text("КОЛПАК  1.9.8  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text("КОЛПАК  1.9.9  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void togglePhoneVpn(){
