@@ -10,6 +10,7 @@ final class PacServer implements Closeable {
     private final int proxyPort;
     private volatile boolean closed;
     private volatile Socket client;
+    volatile String domain="";
 
     PacServer(int proxyPort) throws IOException {
         this.proxyPort=proxyPort;
@@ -52,7 +53,11 @@ final class PacServer implements Closeable {
                 if(end!=0x0d0a0d0a)continue;
                 String first=new String(request.toByteArray(),StandardCharsets.US_ASCII).split("\r\n",2)[0];
                 boolean ok=first.matches("(GET|HEAD) /(?:proxy\\.pac|wpad\\.dat) HTTP/1\\.[01]");
-                byte[] body=(ok?script(s.getLocalAddress(),proxyPort):"Not found\n").getBytes(StandardCharsets.US_ASCII);
+                String name=domain;
+                boolean named=!name.isEmpty() && CloudflareDdns.validDomain(name) &&
+                    new String(request.toByteArray(),StandardCharsets.US_ASCII).toLowerCase(java.util.Locale.ROOT).contains("\r\nhost: "+name.toLowerCase(java.util.Locale.ROOT)+":"+port()+"\r\n");
+                String pac=named?"function FindProxyForURL(url, host) { return \"PROXY "+name+":"+proxyPort+"\"; }\n":script(s.getLocalAddress(),proxyPort);
+                byte[] body=(ok?pac:"Not found\n").getBytes(StandardCharsets.US_ASCII);
                 OutputStream out=s.getOutputStream();
                 String headers="HTTP/1.1 "+(ok?"200 OK":"404 Not Found")+"\r\nContent-Type: "+(ok?"application/x-ns-proxy-autoconfig":"text/plain")+"\r\nContent-Length: "+body.length+"\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
                 out.write(headers.getBytes(StandardCharsets.US_ASCII));
