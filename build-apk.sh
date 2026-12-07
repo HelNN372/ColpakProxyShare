@@ -21,7 +21,7 @@ from pathlib import Path
 manifest=Path('app/src/main/AndroidManifest.xml').read_text()
 Path('build/AndroidManifest.xml').write_text(manifest.replace('<manifest ', '<manifest package="ru.colpak.share" ', 1))
 PY
-"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --version-code 22 --version-name 1.9.9 build/resources.zip
+"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --version-code 23 --version-name 2.0.0 build/resources.zip
 mkdir -p build/shizuku
 for module in api provider aidl shared; do
     curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/dev/rikka/shizuku/$module/13.1.5/$module-13.1.5.aar" -o "build/shizuku/$module.aar"

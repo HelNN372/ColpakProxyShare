@@ -40,6 +40,7 @@ public class PhoneVpnService extends VpnService {
     }
     private void requestStop(String reason){
         if(destroyed)return;
+        RootShare.stop();
         main.removeCallbacks(restore);
         status=reason;ProxyService.diagnostic("Остановка VPN телефона: "+reason);
         Session current=session;
@@ -189,7 +190,7 @@ public class PhoneVpnService extends VpnService {
     @Override public void onRevoke(){requestStop("VPN отключён системой или другим VPN-приложением");}
     @Override public void onDestroy(){
         ProxyService.diagnostic("Android завершает службу VPN телефона; отменён="+(session!=null && session.cancelled));
-        destroyed=true;main.removeCallbacksAndMessages(null);
+        RootShare.stop();destroyed=true;main.removeCallbacksAndMessages(null);
         Session current=session;
         if(current!=null){lifecycle.stop();current.cancelled=true;new Thread(current::interrupt,"phone-vpn-destroy").start();}
         if(owner==this){owner=null;running=false;starting=false;stopping=false;}

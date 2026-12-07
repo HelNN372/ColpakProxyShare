@@ -1,7 +1,7 @@
 name: Build PAC APK
 on:
   push:
-    branches: [feature/pac-auto-proxy]
+    branches: [main, feature/pac-auto-proxy]
 permissions:
   contents: read
 jobs:

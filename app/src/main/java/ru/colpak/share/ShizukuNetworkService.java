@@ -59,7 +59,7 @@ public final class ShizukuNetworkService extends Binder {
         String[] status={"Android не подтвердил запуск"};
         Object cb=Proxy.newProxyInstance(callback.getClassLoader(),new Class<?>[]{callback},(p,m,args)->{
             if(m.getName().equals("onTetheringStarted")){status[0]="Системная раздача запущена";latch.countDown();}
-            else if(m.getName().equals("onTetheringFailed")){status[0]="Android отклонил запуск: "+args[0]+(Integer.valueOf(14).equals(args[0])?" (нет разрешения на управление раздачей)":"");latch.countDown();}
+            else if(m.getName().equals("onTetheringFailed")){status[0]=Integer.valueOf(18).equals(args[0])?"Повторный запрос: раздача уже запрошена":"Android отклонил запуск: "+args[0]+(Integer.valueOf(14).equals(args[0])?" (нет разрешения на управление раздачей)":"");latch.countDown();}
             else if(m.getName().equals("hashCode"))return System.identityHashCode(p);
             else if(m.getName().equals("equals"))return p==args[0];
             else if(m.getName().equals("toString"))return "Colpak tether callback";

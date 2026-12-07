@@ -20,6 +20,7 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     private ShizukuNetwork shizukuNetwork;
+    private TextView rootShareInfo;
     private static final int BG=0xff101116, CARD=0xff1b1d27, INK=0xfff3f1fa, MUTED=0xffa8a6b9, ACCENT=0xffc2b3ff;
     private final ArrayList<LinearLayout> pages=new ArrayList<>();
     private final ArrayList<NavigationItem> navigation=new ArrayList<>();
@@ -278,6 +279,12 @@ public class MainActivity extends Activity {
         Button shStart=button("Включить раздачу",false),shStop=button("Выключить",false);pair(shCard,shStart,shStop);
         shStart.setOnClickListener(v->shizukuNetwork.call(2));shStop.setOnClickListener(v->shizukuNetwork.call(3));
         explain(shCard,"Экспериментальный режим","Нужен запущенный Shizuku и разрешение. Управление раздачей зависит от Android и прошивки. При ошибке используйте системные настройки Wi-Fi. Фиксированный IP не обещается; PAC/DDNS работают независимо.");
+        LinearLayout rootCard=card(pages.get(3),"","Root · прозрачная раздача (эксперимент)");
+        rootShareInfo=text(RootShare.status,13,MUTED);rootCard.addView(rootShareInfo);
+        Button rootStart=button("Включить Root-раздачу",false),rootStop=button("Остановить",false);pair(rootCard,rootStart,rootStop);
+        rootStart.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Экспериментальная Root-раздача").setMessage("Требуются активный личный VPN и системная точка доступа. Для клиентов будут добавлены временные маршруты в TUN. Аппаратный/BPF offload может обходить их; это не kill switch. Исключения PAC здесь не применяются. Проверьте IP клиента.").setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,w)->{RootShare.start();render();}).show());
+        rootStop.setOnClickListener(v->{RootShare.stop();render();});
+        explain(rootCard,"Как работает Root","KernelSU должен разрешить этому приложению команду su. Режим не меняет DHCP, не отключает SELinux и не сбрасывает сетевые правила. На остановке VPN правила удаляются. При ошибке пользуйтесь PAC.");
         LinearLayout background=card(pages.get(3),"","Приложение");
         Switch keepRunning=new Switch(this);
         keepRunning.setText("Работать 24/7");
@@ -304,7 +311,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Диагностика").setMessage("Ядро: "+ProxyService.activeEngine+" · ARM64\nVLESS: Xray 26.11.9 / HY2: sing-box 1.12.12\n\n"+(ProxyService.logs().isEmpty()?"Записей пока нет.":ProxyService.logs())).setNeutralButton("Скопировать",(d,w)->{ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Диагностика прокси",ProxyService.logs());if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Журнал скопирован");}).setPositiveButton("Закрыть",null).show());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text("КОЛПАК  1.9.9  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text("КОЛПАК  2.0.0  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void togglePhoneVpn(){
@@ -552,6 +559,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==31 && hotspotAfterPermission){hotspotAfterPermission=false;if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)requestHotspot();else toast("Для создания Wi-Fi-сети нужно разрешение. Можно включить системную точку доступа.");}}
     private void send(String action){try{startForegroundService(new Intent(this,ProxyService.class).setAction(action));render();}catch(Exception e){toast("Не удалось запустить службу: "+e.getMessage());}}
     private void render(){
+        if(rootShareInfo!=null)rootShareInfo.setText(RootShare.status);
         if(state==null)return;
         if(mtQrDialog!=null && mtQrDialog.isShowing())try{if(!ProxyService.mtgRunning || !mtQrIdentity.equals(MTProtoConfig.link(chosenIp(),ProxyService.mtgPort,ProxyService.mtgSecret)))mtQrDialog.dismiss();}catch(Exception ignored){mtQrDialog.dismiss();}
         boolean active=ProxyService.running || ProxyService.starting;
