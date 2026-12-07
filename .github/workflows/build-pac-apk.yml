@@ -23,7 +23,7 @@ jobs:
       - run: chmod +x build-*.sh && ./build-apk.sh standard && ./build-apk.sh root
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.1
+          name: ColpakProxyShare-2.0.2
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -32,4 +32,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v2.0.1 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.1" --notes "Standard: PAC, DDNS, Shizuku. ROOT: experimental transparent routing. Separate Android package IDs. Fresh signing key; save settings before reinstalling."
+          gh release create v2.0.2 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.2" --notes "Standard: PAC, DDNS, Shizuku. ROOT: automatic scoped IPv4 forwarding; experimental transparent routing. Separate Android package IDs. Fresh signing key; save settings before reinstalling."

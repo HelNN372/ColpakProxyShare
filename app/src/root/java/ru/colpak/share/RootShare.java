@@ -41,8 +41,9 @@ final class RootShare {
         Process child=null;
         try{
             String ap=hotspot(),vpn=tun();
-            String script="AP="+ap+"; VPN="+vpn+"; T=29988; P=10500; r4=0; r6=0; t4=0; t6=0; "+
-                "cleanup(){ [ \"$r4\" = 0 ] || ip -4 rule del pref $P iif $AP lookup $T; [ \"$r6\" = 0 ] || ip -6 rule del pref $P iif $AP lookup $T; [ \"$t4\" = 0 ] || ip -4 route del default dev $VPN table $T; [ \"$t6\" = 0 ] || ip -6 route del default dev $VPN table $T; }; "+
+            String tag="colpak-root-"+UUID.randomUUID().toString();
+            String script="AP="+ap+"; VPN="+vpn+"; T=29988; P=10500; TAG="+tag+"; r4=0; r6=0; t4=0; t6=0; fwd=0; rev=0; "+
+                "cleanup(){ [ \"$rev\" = 0 ] || iptables -w 2 -D tetherctrl_FORWARD -i $VPN -o $AP -m conntrack --ctstate ESTABLISHED,RELATED -m comment --comment $TAG -j ACCEPT; [ \"$fwd\" = 0 ] || iptables -w 2 -D tetherctrl_FORWARD -i $AP -o $VPN -m comment --comment $TAG -j ACCEPT; [ \"$r4\" = 0 ] || ip -4 rule del pref $P iif $AP lookup $T; [ \"$r6\" = 0 ] || ip -6 rule del pref $P iif $AP lookup $T; [ \"$t4\" = 0 ] || ip -4 route del default dev $VPN table $T; [ \"$t6\" = 0 ] || ip -6 route del default dev $VPN table $T; }; "+
                 "trap cleanup EXIT; trap 'exit 1' HUP INT TERM; "+
                 "[ \"$(id -u)\" = 0 ] || exit 11; "+
                 "[ -z \"$(ip -4 rule show | grep \"^$P:\")\" ] && [ -z \"$(ip -6 rule show | grep \"^$P:\")\" ] || exit 12; "+
@@ -51,7 +52,9 @@ final class RootShare {
                 "ip -6 route add default dev $VPN table $T || exit 15; t6=1; "+
                 "ip -4 rule add pref $P iif $AP lookup $T || exit 16; r4=1; "+
                 "ip -6 rule add pref $P iif $AP lookup $T || exit 17; r6=1; "+
-                "echo COLPAK_READY; while read -r -t 5 line; do [ \"$line\" = ping ] || break; ip link show $VPN >/dev/null 2>&1 && ip link show $AP >/dev/null 2>&1 || break; done";
+                "iptables -w 2 -I tetherctrl_FORWARD 2 -i $AP -o $VPN -m comment --comment $TAG -j ACCEPT || exit 18; fwd=1; "+
+                "iptables -w 2 -I tetherctrl_FORWARD 2 -i $VPN -o $AP -m conntrack --ctstate ESTABLISHED,RELATED -m comment --comment $TAG -j ACCEPT || exit 19; rev=1; "+
+                "echo COLPAK_READY; while read -r -t 5 line; do [ \"$line\" = ping ] || break; ip link show $VPN >/dev/null 2>&1 && ip link show $AP >/dev/null 2>&1 || break; iptables -w 2 -C tetherctrl_FORWARD -i $AP -o $VPN -m comment --comment $TAG -j ACCEPT >/dev/null 2>&1 && iptables -w 2 -C tetherctrl_FORWARD -i $VPN -o $AP -m conntrack --ctstate ESTABLISHED,RELATED -m comment --comment $TAG -j ACCEPT >/dev/null 2>&1 || break; done";
             child=new ProcessBuilder("su","-c",script).redirectErrorStream(true).start();
             synchronized(RootShare.class){if(token!=generation){child.getOutputStream().close();return;}process=child;}
             BufferedReader reader=new BufferedReader(new InputStreamReader(child.getInputStream()));
@@ -61,7 +64,7 @@ final class RootShare {
                 else Thread.sleep(100);
             }
             if(!ready)throw new IOException("Root/маршруты не подтверждены");
-            synchronized(RootShare.class){if(token!=generation)return;status="Root-маршруты установлены: "+ap+" → "+vpn+" (проверьте клиент)";}
+            synchronized(RootShare.class){if(token!=generation)return;status="Root-маршруты и IPv4 FORWARD установлены: "+ap+" → "+vpn+" (проверьте клиент)";}
             OutputStream pipe=child.getOutputStream();
             while(child.isAlive() && PhoneVpnService.running && ProxyService.running && token==generation){
                 pipe.write("ping\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));pipe.flush();Thread.sleep(1000);
