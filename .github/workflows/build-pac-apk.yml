@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, feature/pac-auto-proxy]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -20,8 +20,16 @@ jobs:
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-      - run: chmod +x build-*.sh && ./build-apk.sh
+      - run: chmod +x build-*.sh && ./build-apk.sh standard && ./build-apk.sh root
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-PAC
-          path: build/ColpakProxyShare.apk
+          name: ColpakProxyShare-2.0.1
+          path: |
+            build/ColpakProxyShare-standard.apk
+            build/ColpakProxyShare-root.apk
+      - name: Publish GitHub release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.0.1 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.1" --notes "Standard: PAC, DDNS, Shizuku. ROOT: experimental transparent routing. Separate Android package IDs. Fresh signing key; save settings before reinstalling."

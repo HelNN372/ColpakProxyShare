@@ -11,15 +11,15 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries><package android:name="moe.shizuku.privileged.api" /></queries>
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
-    <application android:label="Колпак · Раздача" android:icon="@drawable/ic_app" android:theme="@style/AppTheme" android:allowBackup="false" android:extractNativeLibs="true" android:supportsRtl="true" android:usesCleartextTraffic="false">
-        <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="ru.colpak.share.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
-        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+    <application android:label="${editionLabel}" android:icon="@drawable/ic_app" android:theme="@style/AppTheme" android:allowBackup="false" android:extractNativeLibs="true" android:supportsRtl="true" android:usesCleartextTraffic="false">
+        <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <activity android:name="ru.colpak.share.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <service android:name=".ProxyService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
+        <service android:name="ru.colpak.share.ProxyService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started authenticated local network proxy and local Wi-Fi hotspot for nearby devices" />
         </service>
-        <service android:name=".PhoneVpnService" android:stopWithTask="false" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="specialUse">
+        <service android:name="ru.colpak.share.PhoneVpnService" android:stopWithTask="false" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="specialUse">
             <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started device VPN forwarding through the existing shared local proxy"/>
         </service>

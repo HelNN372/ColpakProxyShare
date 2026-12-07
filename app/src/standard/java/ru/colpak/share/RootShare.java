@@ -1,0 +1,3 @@
+package ru.colpak.share;
+/** Standard edition has no root execution or routing code. */
+final class RootShare { static final String status=""; static void start(){} static void stop(){} }

@@ -2,6 +2,10 @@
 set -euo pipefail
 APP_ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$APP_ROOT"
+EDITION="${1:-standard}"
+case "$EDITION" in standard) ;; root) ;; *) echo "Expected standard or root" >&2; exit 2;; esac
+export EDITION
+rm -rf build/generated build/classes build/dex build/stage
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$SDK_ROOT" ]]; then echo 'Set ANDROID_HOME to an SDK with platforms;android-35 and build-tools;35.0.0' >&2; exit 1; fi
 BT="$SDK_ROOT/build-tools/35.0.0"
@@ -19,15 +23,20 @@ if [[ ! -f app/src/main/jniLibs/arm64-v8a/libmtg.so ]]; then ./build-mtg.sh; fi
 python3 - <<'PY'
 from pathlib import Path
 manifest=Path('app/src/main/AndroidManifest.xml').read_text()
-Path('build/AndroidManifest.xml').write_text(manifest.replace('<manifest ', '<manifest package="ru.colpak.share" ', 1))
+import os
+root=os.environ['EDITION']=='root'
+package='ru.colpak.share.root' if root else 'ru.colpak.share'
+label='Колпак · Раздача ROOT' if root else 'Колпак · Раздача'
+manifest=manifest.replace('${applicationId}',package).replace('${editionLabel}',label)
+Path('build/AndroidManifest.xml').write_text(manifest.replace('<manifest ', '<manifest package="'+package+'" ', 1))
 PY
-"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --version-code 23 --version-name 2.0.0 build/resources.zip
+"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --custom-package ru.colpak.share --version-code 24 --version-name 2.0.1 build/resources.zip
 mkdir -p build/shizuku
 for module in api provider aidl shared; do
     curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/dev/rikka/shizuku/$module/13.1.5/$module-13.1.5.aar" -o "build/shizuku/$module.aar"
     unzip -p "build/shizuku/$module.aar" classes.jar > "build/shizuku/$module.jar"
 done
-find app/src/main/java build/generated -name '*.java' > build/sources.txt
+find app/src/main/java "app/src/$EDITION/java" build/generated -name '*.java' > build/sources.txt
 "${JAVA_BIN}javac" --release 8 -Xlint:-options -encoding UTF-8 -cp "$ANDROID_JAR:app/libs/*:build/shizuku/*" -d build/classes @build/sources.txt
 "${JAVA_BIN}jar" cf build/app-classes.jar -C build/classes .
 "$BT/d8" --lib "$ANDROID_JAR" --min-api 26 --output build/dex build/app-classes.jar app/libs/*.jar build/shizuku/*.jar
@@ -39,6 +48,6 @@ cp app/src/main/jniLibs/arm64-v8a/*.so build/stage/lib/arm64-v8a/
 if [[ ! -f signing/colpak.p12 ]]; then
     "${JAVA_BIN}keytool" -genkeypair -keystore signing/colpak.p12 -storetype PKCS12 -alias colpak -storepass local-colpak-build -keypass local-colpak-build -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Colpak Proxy Share Local Build'
 fi
-"$BT/apksigner" sign --ks signing/colpak.p12 --ks-key-alias colpak --ks-pass pass:local-colpak-build --key-pass pass:local-colpak-build --out build/ColpakProxyShare.apk build/aligned.apk
-"$BT/apksigner" verify --verbose build/ColpakProxyShare.apk
-echo "APK: $APP_ROOT/build/ColpakProxyShare.apk"
+"$BT/apksigner" sign --ks signing/colpak.p12 --ks-key-alias colpak --ks-pass pass:local-colpak-build --key-pass pass:local-colpak-build --out build/ColpakProxyShare-$EDITION.apk build/aligned.apk
+"$BT/apksigner" verify --verbose build/ColpakProxyShare-$EDITION.apk
+echo "APK: $APP_ROOT/build/ColpakProxyShare-$EDITION.apk"
