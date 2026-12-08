@@ -203,12 +203,30 @@ public class ProxyService extends Service {
             log("Ядро: "+activeEngine);
             log("TCP: "+profile.getString("name")+" · UDP: "+(udpProfile==null?profile.getString("name"):udpProfile.getString("name")));
             JSONObject config=ProxyRoutes.build(profile,udpProfile,port,user,password,authenticate,bridgePort,bridgeSecret);
-            if(Edition.ROOT && useXray)enableNodeSniff(config);
+            if(useXray)enableNodeSniff(config);
             File happAssets=null;
-            JSONObject happ=Edition.ROOT?HappRouting.selected(p,stored):null;
+            JSONObject happ=HappRouting.selected(p,stored);
             if(happ!=null && useXray){
                 log("Happ: загрузка правил подписки");
-                happAssets=HappRouting.assets(happ,getFilesDir());
+                final int[] bootstrapPort={0};
+                try{
+                    happAssets=HappRouting.assets(happ,getFilesDir(),message->{status=message;log(message);main.post(this::update);},
+                        ()->token!=generation||destroyed,()->{
+                            if(token!=generation||destroyed)throw new IOException("Запуск отменён");
+                            if(bootstrapPort[0]==0){
+                                int localPort;
+                                do{try(ServerSocket s=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))){localPort=s.getLocalPort();}}while(localPort==port);
+                                JSONObject bootstrap=XrayConfig.build(profile,localPort,"","",false);
+                                JSONObject inbound=bootstrap.getJSONArray("inbounds").getJSONObject(0);
+                                inbound.put("listen","127.0.0.1");inbound.getJSONObject("settings").put("ip","127.0.0.1");
+                                Process temp=launchSplitBridge(bootstrap,token);
+                                if(!awaitSocks(temp,localPort,false,"","",token))throw new IOException("Временный Xray не запустился");
+                                bootstrapPort[0]=localPort;
+                            }
+                            return new Proxy(Proxy.Type.HTTP,new InetSocketAddress("127.0.0.1",bootstrapPort[0]));
+                        });
+                }finally{if(splitBridge!=null)stopSplitBridge();}
+                if(token!=generation||destroyed)throw new IOException("Запуск отменён");
                 HappRouting.apply(config,happ);activeHapp=true;
                 log("Happ: профиль маршрутизации применён к Xray");
             }else if(happ!=null)log("Happ: правила поддерживаются только при основном ядре Xray (VLESS)");
@@ -250,7 +268,7 @@ public class ProxyService extends Service {
             if(p.getBoolean("mtproto_enabled",false) && token==generation && !destroyed){mtgStarting=true;mtgStatus="Запуск MTProto…";startMtg(++mtgGeneration);}
         } catch(Exception e) {
             stopPac(); if(process!=null) process.destroy(); stopSplitBridge(); core=null; running=false; starting=false;
-            if(token==generation && !destroyed) { getSharedPreferences("share",MODE_PRIVATE).edit().remove(RESUME_PROXY).apply(); error=e.getMessage()==null?"Ошибка запуска":e.getMessage(); status="Ошибка запуска"; log(error); }
+            if(token==generation && !destroyed) { getSharedPreferences("share",MODE_PRIVATE).edit().remove(RESUME_PROXY).apply(); error=e.getMessage()==null?"Ошибка запуска":e.getMessage(); status="Ошибка запуска"; log("Ошибка запуска: "+error); }
             new File(getFilesDir(),"active.json").delete();
             main.post(()->{ update(); finishIfIdle(); });
         }

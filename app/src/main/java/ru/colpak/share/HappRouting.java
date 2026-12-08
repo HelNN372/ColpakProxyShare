@@ -33,7 +33,11 @@ final class HappRouting {
         String raw=source.isEmpty()?"":prefs.getString(key(source),"");
         return raw.isEmpty()?null:new JSONObject(raw);
     }
-    static File assets(JSONObject p,File base)throws Exception{
+    interface ProxyProvider { Proxy open() throws Exception; }
+    private static void checkCancelled(java.util.function.BooleanSupplier cancelled)throws IOException{
+        if(cancelled.getAsBoolean())throw new IOException("Загрузка Happ отменена");
+    }
+    static File assets(JSONObject p,File base,java.util.function.Consumer<String> progress,java.util.function.BooleanSupplier cancelled,ProxyProvider fallback)throws Exception{
         File dir=new File(base,"happ-geo");if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Не удалось создать каталог geodata");
         for(String kind:new String[]{"geoip","geosite"}){
             boolean needed=false;
@@ -48,26 +52,53 @@ final class HappRouting {
             File folder=new File(dir,UUID.nameUUIDFromBytes(url.getBytes(StandardCharsets.UTF_8)).toString());
             if(!folder.isDirectory() && !folder.mkdirs())throw new IOException("Не удалось создать каталог geodata");
             File cached=new File(folder,kind+".dat");
-            if(!cached.isFile() || cached.length()==0 || System.currentTimeMillis()-cached.lastModified()>7L*86400000L)download(url,cached);
+            checkCancelled(cancelled);
+            boolean valid=cached.isFile() && cached.length()>0;
+            if(valid){progress.accept("Happ: "+kind+" из кеша ("+(cached.length()/1024)+" КиБ)");
+                if(System.currentTimeMillis()-cached.lastModified()>7L*86400000L){
+                    try{progress.accept("Happ: обновление "+kind);download(url,cached,Proxy.NO_PROXY,kind,progress,cancelled);}
+                    catch(Exception stale){checkCancelled(cancelled);progress.accept("Happ: обновление "+kind+" не удалось, используем сохранённую копию");}
+                }
+            }
+            else{
+                progress.accept("Happ: скачивание "+kind+" напрямую");
+                try{download(url,cached,Proxy.NO_PROXY,kind,progress,cancelled);}
+                catch(Exception direct){
+                    checkCancelled(cancelled);
+                    progress.accept("Happ: прямое скачивание "+kind+" не удалось ("+direct.getClass().getSimpleName()+"); пробуем через VPN-сервер");
+                    try{download(url,cached,fallback.open(),kind,progress,cancelled);}
+                    catch(Exception via){throw new IOException("Happ: не удалось загрузить "+kind+" напрямую и через сервер ("+via.getClass().getSimpleName()+"). Проверьте интернет или другую локацию.",via);}
+                }
+            }
             File dest=new File(dir,kind+".dat"),tmp=new File(dir,kind+".copy");
             try(InputStream in=new FileInputStream(cached);OutputStream out=new FileOutputStream(tmp)){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
             if(!tmp.renameTo(dest))throw new IOException("Не удалось применить geodata");
         }
         return dir;
     }
-    private static void download(String address,File target)throws Exception{
+    private static void download(String address,File target,Proxy proxy,String kind,java.util.function.Consumer<String> progress,java.util.function.BooleanSupplier cancelled)throws Exception{
         URL url=new URL(address);File tmp=new File(target.getParentFile(),target.getName()+".tmp");
+        long end=android.os.SystemClock.elapsedRealtime()+35000;
         try{
             for(int redirect=0;redirect<=5;redirect++){
                 if(!"https".equalsIgnoreCase(url.getProtocol()) || url.getUserInfo()!=null)throw new IOException("Geodata требует HTTPS");
-                HttpURLConnection c=(HttpURLConnection)url.openConnection();
-                c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);
+                checkCancelled(cancelled);
+                long remaining=end-android.os.SystemClock.elapsedRealtime();
+                if(remaining<=0)throw new SocketTimeoutException("Happ: тайм-аут "+kind);
+                HttpURLConnection c=(HttpURLConnection)url.openConnection(proxy);
+                c.setInstanceFollowRedirects(false);c.setConnectTimeout((int)Math.min(8000,remaining));c.setReadTimeout((int)Math.min(8000,remaining));
                 try{
                     int code=c.getResponseCode();
                     if(code==301||code==302||code==303||code==307||code==308){String location=c.getHeaderField("Location");if(location==null)throw new IOException("Geodata redirect");url=new URL(url,location);continue;}
                     if(code!=200)throw new IOException("Geodata HTTP "+code);
-                    int count=0;try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(tmp)){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){count+=n;if(count>48*1024*1024)throw new IOException("Geodata слишком большая");out.write(buf,0,n);}}
+                    int count=0,next=1024*1024;try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(tmp)){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){
+                        checkCancelled(cancelled);if(android.os.SystemClock.elapsedRealtime()>end)throw new SocketTimeoutException("Happ: тайм-аут "+kind);
+                        count+=n;if(count>48*1024*1024)throw new IOException("Geodata слишком большая");out.write(buf,0,n);
+                        if(count>=next){progress.accept("Happ: "+kind+" · "+(count/1024)+" КиБ");next+=1024*1024;}
+                    }} 
+                    checkCancelled(cancelled);
                     if(count==0 || !tmp.renameTo(target))throw new IOException("Не удалось сохранить geodata");
+                    progress.accept("Happ: "+kind+" загружен ("+(count/1024)+" КиБ)");
                     return;
                 }finally{c.disconnect();}
             }

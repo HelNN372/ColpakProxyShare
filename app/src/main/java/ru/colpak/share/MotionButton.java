@@ -10,8 +10,8 @@ public final class MotionButton extends Button {
     public MotionButton(Context c){super(c);}
     @Override public boolean onTouchEvent(MotionEvent e){
         if(ValueAnimator.areAnimatorsEnabled()){
-            int action=e.getActionMasked();if(action==MotionEvent.ACTION_DOWN)animate().scaleX(.965f).scaleY(.965f).translationY(getResources().getDisplayMetrics().density).setDuration(90).start();
-            if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL)animate().scaleX(1).scaleY(1).translationY(0).setDuration(300).setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).start();
+            int action=e.getActionMasked();if(action==MotionEvent.ACTION_DOWN)animate().scaleX(.965f).scaleY(.965f).setDuration(90).start();
+            if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL)animate().scaleX(1).scaleY(1).translationY(0).setDuration(300).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }return super.onTouchEvent(e);
     }
     @Override public boolean performClick(){

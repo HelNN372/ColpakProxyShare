@@ -108,18 +108,18 @@ public class MainActivity extends Activity {
         if(!title.isEmpty()){TextView h=text(title,16,INK);h.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));box.addView(h);gap(box,10);}return box;
     }
     private void pair(LinearLayout parent,View left,View right){
-        LinearLayout row=new LinearLayout(this);LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,-2,1);a.rightMargin=dp(5);row.addView(left,a);LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,-2,1);b.leftMargin=dp(5);row.addView(right,b);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);parent.addView(row,lp);
+        LinearLayout row=new LinearLayout(this);LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,-2,1);a.rightMargin=dp(5);if(left instanceof Button && right instanceof Button)a.height=-1;row.addView(left,a);LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,-2,1);b.leftMargin=dp(5);if(left instanceof Button && right instanceof Button)b.height=-1;row.addView(right,b);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);parent.addView(row,lp);
     }
     private Button button(String title,boolean primary){
         Button b=new MotionButton(this);b.setText(title);b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{primary?0xff756b91:0xff777385,primary?BG:INK}));
         GradientDrawable background=shape(primary?ACCENT:0xff272936,16);if(!primary)background.setStroke(dp(1),0xff393a4c);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(primary?0x33507768:0x33c2b3ff),background,null));b.setMinHeight(dp(52));b.setMinWidth(0);b.setPadding(dp(14),dp(10),dp(14),dp(10));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(primary?0x33507768:0x33c2b3ff),background,null));b.setMinHeight(dp(56));b.setMinWidth(0);b.setIncludeFontPadding(true);b.setSingleLine(false);b.setGravity(Gravity.CENTER);b.setPadding(dp(12),dp(12),dp(12),dp(12));
         return b;
     }
     private void addButton(LinearLayout p,Button b){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);p.addView(b,lp);}
     private EditText field(LinearLayout parent,String label,String value,int type){
         TextView caption=text(label,12,MUTED);parent.addView(caption);gap(parent,5);
-        EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setInputType(type);e.setText(value);e.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable inputShape=shape(0xff14151e,14);inputShape.setStroke(dp(1),0xff353548);e.setBackground(inputShape);e.setSelectAllOnFocus(true);parent.addView(e,new LinearLayout.LayoutParams(-1,dp(50)));gap(parent,10);return e;
+        EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setInputType(type);e.setText(value);e.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable inputShape=shape(0xff14151e,14);inputShape.setStroke(dp(1),0xff353548);e.setBackground(inputShape);e.setSelectAllOnFocus(true);e.setMinHeight(dp(52));e.setIncludeFontPadding(true);parent.addView(e,new LinearLayout.LayoutParams(-1,-2));gap(parent,10);return e;
     }
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -358,18 +358,18 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.8  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.9  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void showJournal(){
         if(journalDialog!=null && journalDialog.isShowing())return;
         LinearLayout panel=column();panel.setPadding(dp(16),dp(8),dp(16),dp(8));
-        Spinner filter=new Spinner(this);setSpinner(filter,Arrays.asList(LogJournal.FILTERS));panel.addView(filter,new LinearLayout.LayoutParams(-1,dp(48)));
+        Spinner filter=new Spinner(this);setSpinner(filter,Arrays.asList(LogJournal.FILTERS));panel.addView(filter,new LinearLayout.LayoutParams(-1,-2));
         EditText search=field(panel,"Поиск по домену, IP или тексту","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setHint("telegram, 10.225..., broken pipe");
         Switch live=new Switch(this);live.setText("Автообновление");live.setTextColor(INK);live.setChecked(true);panel.addView(live);
         TextView count=text("",12,MUTED);panel.addView(count);
-        ScrollView scroll=new ScrollView(this);TextView output=text("",12,INK);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);scroll.addView(output);panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));
+        ScrollView scroll=new ScrollView(this);TextView output=text("",12,INK);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);scroll.addView(output);panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(Math.max(150,Math.min(300,getResources().getConfiguration().screenHeightDp-380)))));
         final String[] shown={""};
         Runnable update=()->{
             String value=ProxyService.filteredLogs(filter.getSelectedItemPosition(),search.getText().toString());
@@ -442,7 +442,8 @@ public class MainActivity extends Activity {
         if(PhoneVpnService.running || PhoneVpnService.starting){pendingPhoneVpn=false;return;}
         if(ProxyService.running){if(!hasWindowFocus())return;pendingPhoneVpn=false;try{Intent permission=android.net.VpnService.prepare(this);if(permission!=null)startActivityForResult(permission,41);else startPhoneVpnService();}catch(Exception e){toast("Не удалось запросить VPN: "+e.getMessage());}return;}
         long elapsed=SystemClock.elapsedRealtime()-pendingPhoneVpnSince;
-        if((!ProxyService.starting && elapsed>1800) || elapsed>35000){pendingPhoneVpn=false;toast("VPN не включён: основной прокси не запустился. Проверьте журнал.");}
+        if(!ProxyService.starting && elapsed>1800){pendingPhoneVpn=false;toast(ProxyService.error.isEmpty()?"VPN не включён: прокси не запустился.":ProxyService.error);}
+        else if(elapsed>210000){pendingPhoneVpn=false;send(ProxyService.STOP);toast("Запуск превысил лимит времени. Проверьте журнал.");}
     }
     private void startPhoneVpnService(){if(!ProxyService.running){toast("Сначала запустите основной прокси");return;}try{startForegroundService(new Intent(this,PhoneVpnService.class));}catch(Exception e){toast("Не удалось включить VPN: "+e.getMessage());}}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==41){if(result==RESULT_OK)startPhoneVpnService();else toast("Android не выдал разрешение на VPN");}}
@@ -508,10 +509,19 @@ public class MainActivity extends Activity {
     }
     private void openSettings(String action){try{startActivity(new Intent(action));}catch(Exception e){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){toast("Откройте настройки Android вручную");}}}
     private void loadServers(){selectedServer=Math.max(0,Math.min(prefs.getInt("selected",0),profiles.length()-1));showServer();}
-    private void setSpinner(Spinner target,List<String> labels){ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,labels){
-            @Override public View getView(int position,View convert,ViewGroup parent){TextView view=(TextView)super.getView(position,convert,parent);view.setTextColor(INK);view.setTextSize(16);view.setSingleLine(false);view.setMaxLines(2);view.setPadding(dp(10),dp(8),dp(8),dp(8));return view;}
-            @Override public View getDropDownView(int position,View convert,ViewGroup parent){TextView view=(TextView)super.getDropDownView(position,convert,parent);view.setTextColor(INK);view.setBackgroundColor(CARD);view.setPadding(dp(16),dp(16),dp(16),dp(16));return view;}
-        };adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);target.setAdapter(adapter);}
+    private void setSpinner(Spinner target,List<String> labels){
+        ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,labels){
+            private TextView row(int position,boolean dropdown){
+                TextView v=text(getItem(position),15,INK);
+                v.setGravity(Gravity.CENTER_VERTICAL);v.setIncludeFontPadding(true);v.setSingleLine(false);
+                v.setPadding(dp(12),dp(10),dp(12),dp(10));v.setMinHeight(dp(52));
+                v.setLayoutParams(dropdown?new android.widget.AbsListView.LayoutParams(-1,-2):new ViewGroup.LayoutParams(-1,-2));
+                if(dropdown)v.setBackgroundColor(CARD);return v;
+            }
+            @Override public View getView(int position,View convert,ViewGroup parent){return row(position,false);}
+            @Override public View getDropDownView(int position,View convert,ViewGroup parent){return row(position,true);}
+        };target.setAdapter(adapter);
+    }
     private void chooseRoute(boolean udp){
         if(ProxyService.running || ProxyService.starting)return;
         if(profiles.length()==0){importDialog("",false);return;}
@@ -685,7 +695,7 @@ public class MainActivity extends Activity {
         syncSwitch(vpnHome,0,pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting,!PhoneVpnService.stopping);syncSwitch(proxyHome,1,active,true);syncSwitch(mtHome,2,ProxyService.mtgRunning || ProxyService.mtgStarting,!ProxyService.starting);
         connectionControl.state(connectionMode);connectionControl.setEnabled(connectionMode!=3);
         connectionTitle.setText(connectionMode==2?"Подключён":connectionMode==1?"Подключение…":connectionMode==3?"Отключение…":"Не подключён");
-        connectionSubtitle.setText(connectionMode==2?"VPN работает для этого телефона":connectionMode==1?"Устанавливаем соединение":connectionMode==3?"Завершаем соединение":PhoneVpnService.status.startsWith("Ошибка")?PhoneVpnService.status:"Выберите сервер и подключитесь");
+        connectionSubtitle.setText(connectionMode==2?"VPN работает для этого телефона":connectionMode==1?(ProxyService.starting?ProxyService.status:"Устанавливаем соединение"):connectionMode==3?"Завершаем соединение":!ProxyService.error.isEmpty()?ProxyService.error:PhoneVpnService.status.startsWith("Ошибка")?PhoneVpnService.status:"Выберите сервер и подключитесь");
         compatibleVpn.setEnabled(!PhoneVpnService.running && !PhoneVpnService.starting && !PhoneVpnService.stopping && !pendingPhoneVpn);
         udp443.setEnabled(compatibleVpn.isEnabled());
         start.setText(active?"Выключить прокси":"Включить прокси");credentials.setVisibility(requireAuth.isChecked()?View.VISIBLE:View.GONE);
