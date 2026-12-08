@@ -59,7 +59,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/colpak.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.14
+          name: ColpakProxyShare-2.0.15
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -68,5 +68,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.14 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
-          gh release create v2.0.14 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.14" --notes "Standard: PAC, DDNS, Shizuku. ROOT: domain split routing and scoped IPv4 forwarding. Both editions: filtered journal and retention. ROOT: simplified VPN controls and hide-to-background shortcut. Separate Android package IDs. Permanent signing key. Russian apps preset. ROOT devices tab with scoped per-client IPv4 traffic counters and speed."
+          if gh release view v2.0.15 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
+          gh release create v2.0.15 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.15" --notes "Standard: PAC, DDNS, Shizuku. ROOT: domain split routing and scoped IPv4 forwarding. Both editions: filtered journal and retention. ROOT: simplified VPN controls and hide-to-background shortcut. Separate Android package IDs. Permanent signing key. Russian apps preset. ROOT per-client IPv4 rate limits, period quotas, owner alerts and local status page."
