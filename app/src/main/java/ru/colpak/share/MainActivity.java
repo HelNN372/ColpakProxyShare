@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
         rootDirect.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("root_direct_ru",on).apply();toast("Переподключите личный VPN и Root-раздачу");});
         rootShareInfo=text(RootShare.status,13,MUTED);rootCard.addView(rootShareInfo);
         Button rootStart=button("Включить Root-раздачу",false),rootStop=button("Остановить",false);pair(rootCard,rootStart,rootStop);
-        rootStart.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Экспериментальная Root-раздача").setMessage("Требуются активный личный VPN и системная точка доступа. Для клиентов будут добавлены временные маршруты в TUN и разрешения IPv4 FORWARD. Аппаратный/BPF offload может обходить их; это не kill switch. Правила Root применяются при распознавании домена; остальные соединения идут через VPN. Проверьте IP клиента.").setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,w)->{RootShare.start();render();}).show());
+        rootStart.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Экспериментальная Root-раздача").setMessage("Требуются активный личный VPN и системная точка доступа. Для клиентов будут добавлены временные маршруты в TUN и разрешения IPv4 FORWARD. Аппаратный/BPF offload может обходить их; это не kill switch. При наличии профиля Happ используются его правила на Xray; иначе работают локальные исключения Root. Проверьте IP клиента.").setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,w)->{RootShare.start();render();}).show());
         rootStop.setOnClickListener(v->{RootShare.stop();render();});
         explain(rootCard,"Как работает Root","KernelSU должен разрешить этому приложению команду su. Режим не меняет DHCP, не отключает SELinux и не сбрасывает сетевые правила. При штатной остановке VPN собственные правила удаляются. При ошибке пользуйтесь PAC.");
         }
@@ -330,7 +330,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Диагностика").setMessage("Ядро: "+ProxyService.activeEngine+" · ARM64\nVLESS: Xray 26.11.9 / HY2: sing-box 1.12.12\n\n"+(ProxyService.logs().isEmpty()?"Записей пока нет.":ProxyService.logs())).setNeutralButton("Скопировать",(d,w)->{ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Диагностика прокси",ProxyService.logs());if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Журнал скопирован");}).setPositiveButton("Закрыть",null).show());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.3  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.4  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void chooseVpnApps(Runnable changed){
@@ -513,7 +513,7 @@ public class MainActivity extends Activity {
                             SubscriptionFetcher.Result result=SubscriptionFetcher.fetch(value);
                             runOnUiThread(()->{
                                 if(isFinishing() || isDestroyed() || !dialog.isShowing())return;
-                                try {int added=mergeProfiles(result.profiles,value,result.status);dialog.dismiss();String summary="Серверов: "+result.profiles.size()+". Добавлено: "+added;if(result.skipped>0)new AlertDialog.Builder(this).setTitle("Подписка импортирована").setMessage(summary+"\nПропущено: "+result.skipped+"\n\n"+String.join("\n",result.warnings)).setPositiveButton("Закрыть",null).show();else toast(summary);}
+                                try {int added=mergeProfiles(result.profiles,value,result.status);prefs.edit().putString(HappRouting.key(value),result.routing).apply();dialog.dismiss();String summary=(result.routing.isEmpty()?"Happ: профиль не получен. ":"Happ: правила импортированы. ")+"Серверов: "+result.profiles.size()+". Добавлено: "+added;if(result.skipped>0)new AlertDialog.Builder(this).setTitle("Подписка импортирована").setMessage(summary+"\nПропущено: "+result.skipped+"\n\n"+String.join("\n",result.warnings)).setPositiveButton("Закрыть",null).show();else toast(summary);}
                                 catch(Exception e){input.setEnabled(true);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);input.setError(e.getMessage());}
                             });
                         } catch(Exception e) {

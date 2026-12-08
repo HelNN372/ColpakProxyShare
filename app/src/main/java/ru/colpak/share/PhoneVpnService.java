@@ -137,7 +137,7 @@ public class PhoneVpnService extends VpnService {
             if(current.cancelled)return;
             String name="colpak.vpn."+UUID.randomUUID();listener=new LocalServerSocket(name);
             java.util.List<String> domains=java.util.Collections.emptyList();
-            if(Edition.ROOT && preferences.getBoolean("root_direct_ru",true)){
+            if(Edition.ROOT && !ProxyService.activeHapp && preferences.getBoolean("root_direct_ru",true)){
                 String list=PacServer.normalizeDomains("ru,su,xn--p1ai,"+preferences.getString(PacServer.BYPASS_CUSTOM,""));
                 domains=java.util.Arrays.asList(list.split(","));
                 ProxyService.diagnostic("Root: прямые домены для клиентов: "+list);

@@ -152,6 +152,7 @@ public class ProxyService extends Service {
         status="Запуск прокси…";
         worker.execute(()->startCore(token));
     }
+    public static volatile boolean activeHapp=false;
     private static void enableNodeSniff(JSONObject config)throws JSONException{
         config.getJSONArray("inbounds").getJSONObject(0).put("sniffing",new JSONObject().put("enabled",true)
             .put("destOverride",new JSONArray().put("http").put("tls").put("quic")).put("routeOnly",false));
@@ -162,6 +163,7 @@ public class ProxyService extends Service {
             android.content.SharedPreferences p=getSharedPreferences("share",MODE_PRIVATE);
             JSONArray profiles=new JSONArray(p.getString("profiles","[]"));
             synchronized(ProxyService.class){journal.setLength(0);}
+            activeHapp=false;
             JSONObject stored=profiles.getJSONObject(p.getInt("selected",0));
             // Reparse the saved URI so older installations gain newly supported fields.
             JSONObject profile=ServerResolver.prepare(LinkParser.parse(stored.getString("link")),ProxyService::log);
@@ -200,6 +202,14 @@ public class ProxyService extends Service {
             log("TCP: "+profile.getString("name")+" · UDP: "+(udpProfile==null?profile.getString("name"):udpProfile.getString("name")));
             JSONObject config=ProxyRoutes.build(profile,udpProfile,port,user,password,authenticate,bridgePort,bridgeSecret);
             if(Edition.ROOT && useXray)enableNodeSniff(config);
+            File happAssets=null;
+            JSONObject happ=Edition.ROOT?HappRouting.selected(p,stored):null;
+            if(happ!=null && useXray){
+                log("Happ: загрузка правил подписки");
+                happAssets=HappRouting.assets(happ,getFilesDir());
+                HappRouting.apply(config,happ);activeHapp=true;
+                log("Happ: профиль маршрутизации применён к Xray");
+            }else if(happ!=null)log("Happ: правила поддерживаются только при основном ядре Xray (VLESS)");
             File file=new File(getFilesDir(),"active.json");
             try(FileOutputStream out=openFileOutput("active.json",MODE_PRIVATE)) { out.write(config.toString().getBytes(StandardCharsets.UTF_8)); }
             File binary=new File(getApplicationInfo().nativeLibraryDir,useXray?"libxray.so":"libsingbox.so");
@@ -207,6 +217,7 @@ public class ProxyService extends Service {
             if(token!=generation || destroyed) { stopSplitBridge(); starting=false; return; }
             ProcessBuilder builder=new ProcessBuilder(binary.getAbsolutePath(),"run","-c",file.getAbsolutePath()).directory(getFilesDir()).redirectErrorStream(true);
             builder.environment().put("COLPAK_PROXY_ONLY","1");
+            if(happAssets!=null)builder.environment().put("XRAY_LOCATION_ASSET",happAssets.getAbsolutePath());
             process=builder.start();
             core=process; final Process launched=process;
             Thread logger=new Thread(()->{

@@ -12,18 +12,19 @@ public final class SubscriptionFetcher {
     public static final class Result {
         public final List<JSONObject> profiles; public final int skipped; public final List<String> warnings;
         public final SubscriptionStatus status;
-        Result(List<JSONObject> p,int s,List<String> w,SubscriptionStatus status){
-            profiles=p;skipped=s;warnings=w;this.status=status;
+        public final String routing;
+        Result(List<JSONObject> p,int s,List<String> w,SubscriptionStatus status,String routing){
+            profiles=p;skipped=s;warnings=w;this.status=status;this.routing=routing;
         }
     }
     public static String download(String address) throws Exception {return fetchBody(address).body;}
     public static Result fetch(String address) throws Exception {
         Response response=fetchBody(address);
-        return parse(response.body,response.title,response.userInfo);
+        return parse(response.body,response.title,response.userInfo,response.routing,response.routingEnabled);
     }
     private static final class Response {
-        final String body,title,userInfo;
-        Response(String body,String title,String userInfo){this.body=body;this.title=title;this.userInfo=userInfo;}
+        final String body,title,userInfo,routing,routingEnabled;
+        Response(String body,String title,String userInfo,String routing,String routingEnabled){this.body=body;this.title=title;this.userInfo=userInfo;this.routing=routing;this.routingEnabled=routingEnabled;}
     }
     private static Response fetchBody(String address) throws Exception {
         URL url=new URL(address.trim());
@@ -47,14 +48,14 @@ public final class SubscriptionFetcher {
                     byte[] chunk=new byte[8192];int n;
                     while((n=in.read(chunk))!=-1){if(out.size()+n>LIMIT)throw new IOException("Подписка больше 2 МБ");out.write(chunk,0,n);}
                     return new Response(new String(out.toByteArray(),StandardCharsets.UTF_8),
-                        c.getHeaderField("Profile-Title"),c.getHeaderField("Subscription-Userinfo"));
+                        c.getHeaderField("Profile-Title"),c.getHeaderField("Subscription-Userinfo"),c.getHeaderField("routing"),c.getHeaderField("routing-enable"));
                 }
             } finally {c.disconnect();}
         }
         throw new IOException("Слишком много перенаправлений подписки");
     }
-    public static Result parse(String body) throws Exception {return parse(body,null,null);}
-    private static Result parse(String body,String title,String userInfo) throws Exception {
+    public static Result parse(String body) throws Exception {return parse(body,null,null,null,null);}
+    private static Result parse(String body,String title,String userInfo,String routing,String routingEnabled) throws Exception {
         String text=body.trim();if(text.startsWith("\ufeff"))text=text.substring(1).trim();
         StringBuilder entries=new StringBuilder();
         for(String line:text.split("\\r?\\n")){
@@ -81,6 +82,7 @@ public final class SubscriptionFetcher {
                 continue;
             }
             if(line.isEmpty())continue;
+            if(line.startsWith("happ://routing/")){if(routing==null)routing=line;continue;}
             String lower=line.toLowerCase(Locale.ROOT);
             if(lower.startsWith("vless://") || lower.startsWith("hy2://") || lower.startsWith("hysteria2://")) {
                 try{profiles.add(LinkParser.parse(line));}catch(Exception e){skipped++;if(warnings.size()<10)warnings.add("Строка "+lineNumber+": "+(e instanceof URISyntaxException?"Некорректная ссылка":e.getMessage()));}
@@ -89,7 +91,9 @@ public final class SubscriptionFetcher {
             if(profiles.size()>500)throw new IOException("Максимум 500 серверов в подписке");
         }
         if(profiles.isEmpty())throw new IOException("Не удалось импортировать ни одного сервера. "+String.join("; ",warnings));
-        return new Result(profiles,skipped,warnings,SubscriptionStatus.parse(title,userInfo));
+        boolean enabled=routingEnabled==null || !routingEnabled.trim().matches("(?i)0|false|off|no");
+        String imported=enabled?HappRouting.decode(routing):"";
+        return new Result(profiles,skipped,warnings,SubscriptionStatus.parse(title,userInfo),imported);
     }
     private static String metadata(String line,String key){
         int colon=line.indexOf(':');
