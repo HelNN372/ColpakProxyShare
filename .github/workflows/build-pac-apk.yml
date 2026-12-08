@@ -38,6 +38,8 @@ jobs:
           mkdir -p /tmp/colpak-tests
           javac -d /tmp/colpak-tests app/src/main/java/ru/colpak/share/LogJournal.java tests/LogJournalTest.java
           java -cp /tmp/colpak-tests ru.colpak.share.LogJournalTest
+          javac -d /tmp/colpak-tests app/src/main/java/ru/colpak/share/RussianApps.java tests/RussianAppsTest.java
+          java -cp /tmp/colpak-tests ru.colpak.share.RussianAppsTest
       - name: Build both signed APKs
         env:
           COLPAK_KEYSTORE_PASSWORD: ${{ secrets.COLPAK_KEYSTORE_PASSWORD }}
@@ -49,12 +51,13 @@ jobs:
           standard=$("$a" verify --print-certs build/ColpakProxyShare-standard.apk | grep 'certificate SHA-256 digest:')
           root=$("$a" verify --print-certs build/ColpakProxyShare-root.apk | grep 'certificate SHA-256 digest:')
           test -n "$standard" && test "$standard" = "$root"
+          test "${standard##*: }" = f35877fa1250be2c453b65fb2385df89adac9017f490e264d4391ae31461f629
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/colpak.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.7
+          name: ColpakProxyShare-2.0.8
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -63,5 +66,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.7 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
-          gh release create v2.0.7 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.7" --notes "Standard: PAC, DDNS, Shizuku. ROOT: domain split routing and scoped IPv4 forwarding. Both editions: filtered journal and retention. ROOT: simplified VPN controls and hide-to-background shortcut. Separate Android package IDs. Permanent signing key; one final reinstall is required for older releases signed with temporary keys."
+          if gh release view v2.0.8 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
+          gh release create v2.0.8 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.8" --notes "Standard: PAC, DDNS, Shizuku. ROOT: domain split routing and scoped IPv4 forwarding. Both editions: filtered journal and retention. ROOT: simplified VPN controls and hide-to-background shortcut. Separate Android package IDs. Permanent signing key. Russian apps preset for direct routing in both editions."

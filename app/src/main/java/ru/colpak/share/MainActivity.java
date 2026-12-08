@@ -258,6 +258,8 @@ public class MainActivity extends Activity {
         modes.check(prefs.getBoolean("vpn_apps_only",false)?inclusion.getId():exclusion.getId());
         modes.setOnCheckedChangeListener((group,id)->{prefs.edit().putBoolean("vpn_apps_only",id==inclusion.getId()).apply();updateAppCount.run();toast("Переподключите личный VPN");});
         Button pickApps=button("Выбрать приложения",false);addButton(appsCard,pickApps);pickApps.setOnClickListener(v->chooseVpnApps(updateAppCount));
+        Button russianApps=button("Российские приложения — мимо VPN",false);addButton(appsCard,russianApps);
+        russianApps.setOnClickListener(v->chooseRussianApps(modes,exclusion.getId(),updateAppCount));
         Button manualApp=button("Добавить имя пакета",false);addButton(appsCard,manualApp);manualApp.setOnClickListener(v->{
             EditText input=new EditText(this);input.setSingleLine(true);input.setHint("com.example.app");
             new AlertDialog.Builder(this).setTitle("Пакет приложения").setView(input).setNegativeButton("Отмена",null).setPositiveButton("Добавить",(d,w)->{
@@ -356,7 +358,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.7  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.8  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void showJournal(){
@@ -391,6 +393,29 @@ public class MainActivity extends Activity {
         journalDialog=dialog;
         Runnable poll=new Runnable(){public void run(){if(!dialog.isShowing())return;if(live.isChecked())update.run();handler.postDelayed(this,1000);}};
         dialog.setOnDismissListener(d->{handler.removeCallbacks(poll);if(journalDialog==dialog)journalDialog=null;});dialog.show();update.run();handler.postDelayed(poll,1000);
+    }
+    private void chooseRussianApps(RadioGroup modes,int exclusionId,Runnable changed){
+        java.util.TreeMap<String,String> matched=new java.util.TreeMap<>();
+        Intent intent=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for(android.content.pm.ResolveInfo app:getPackageManager().queryIntentActivities(intent,0)){
+            String pkg=app.activityInfo.packageName;
+            if(!pkg.equals(getPackageName())&&RussianApps.matches(pkg))matched.put(pkg,app.loadLabel(getPackageManager())+" · "+pkg);
+        }
+        if(matched.isEmpty()){toast("Российские приложения из встроенного списка не найдены. Можно добавить вручную.");return;}
+        ArrayList<String> packages=new ArrayList<>(matched.keySet());
+        packages.sort((x,y)->matched.get(x).compareToIgnoreCase(matched.get(y)));
+        String[] labels=new String[packages.size()];boolean[] checked=new boolean[packages.size()];Arrays.fill(checked,true);
+        for(int i=0;i<packages.size();i++)labels[i]=matched.get(packages.get(i));
+        boolean wasOnly=prefs.getBoolean("vpn_apps_only",false);
+        new AlertDialog.Builder(this).setTitle(wasOnly?"Перейти в режим обхода VPN?":"Российские приложения — мимо VPN")
+            .setMultiChoiceItems(labels,checked,(d,i,on)->checked[i]=on)
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton(wasOnly?"Сменить режим и сохранить":"Добавить исключения",(d,w)->{
+                Set<String> selected=wasOnly?new HashSet<>():new HashSet<>(prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()));
+                for(int i=0;i<packages.size();i++)if(checked[i])selected.add(packages.get(i));
+                prefs.edit().putBoolean("vpn_apps_only",false).putStringSet("vpn_app_exclusions",selected).apply();
+                modes.check(exclusionId);changed.run();toast("Мимо VPN: "+selected.size()+". Переподключите VPN и ROOT-раздачу.");
+            }).show();
     }
     private void chooseVpnApps(Runnable changed){
         java.util.TreeMap<String,String> available=new java.util.TreeMap<>();
