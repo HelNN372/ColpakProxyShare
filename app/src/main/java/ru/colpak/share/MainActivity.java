@@ -20,7 +20,9 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     private ShizukuNetwork shizukuNetwork;
-    private TextView rootShareInfo;
+    private TextView rootShareInfo,deviceSummary;
+    private LinearLayout deviceRows;
+    private String deviceSignature="";
     private static final int BG=0xff101116, CARD=0xff1b1d27, INK=0xfff3f1fa, MUTED=0xffa8a6b9, ACCENT=0xffc2b3ff;
     private final ArrayList<LinearLayout> pages=new ArrayList<>();
     private final ArrayList<NavigationItem> navigation=new ArrayList<>();
@@ -41,11 +43,11 @@ public class MainActivity extends Activity {
     }
     private ConnectionView connectionControl;
     private int currentPage=0;
-    private final String[] pageNames={"Колпак","Раздача","Telegram","Настройки"};
+    private final String[] pageNames={"Колпак",Edition.ROOT?"Устройства":"Раздача","Telegram","Настройки"};
     private void showPage(int index,boolean animate){
-        int previous=currentPage;currentPage=Edition.ROOT?(index==3?3:0):Math.max(0,Math.min(3,index));int generation=++transitionGeneration;
+        int previous=currentPage;currentPage=Edition.ROOT?(index==3||index==1?index:0):Math.max(0,Math.min(3,index));int generation=++transitionGeneration;
         boolean motion=animate && previous!=currentPage && android.animation.ValueAnimator.areAnimatorsEnabled();
-        pageTitle.setText(Edition.ROOT&&currentPage==0?"Колпак ROOT":pageNames[currentPage]);if(connectionControl!=null)connectionControl.foreground(currentPage==0);if(bottomNavigation!=null)bottomNavigation.select(currentPage,motion);
+        pageTitle.setText(Edition.ROOT&&currentPage==0?"Колпак ROOT":pageNames[currentPage]);if(connectionControl!=null)connectionControl.foreground(currentPage==0);if(bottomNavigation!=null)bottomNavigation.select(Edition.ROOT&&currentPage==3?2:currentPage,motion);
         for(int i=0;i<pages.size();i++){LinearLayout page=pages.get(i);page.animate().cancel();page.animate().withEndAction(null);page.setVisibility(i==currentPage?View.VISIBLE:View.GONE);page.setAlpha(1);page.setTranslationX(0);page.setTranslationY(0);page.setScaleX(1);page.setScaleY(1);navigation.get(i).setSelected(i==currentPage);}
         pageScroll.scrollTo(0,0);
         if(motion){
@@ -140,8 +142,8 @@ public class MainActivity extends Activity {
         FrameLayout pageHost=new FrameLayout(this);pageScroll.addView(pageHost);
         for(int i=0;i<4;i++){LinearLayout page=column();page.setPadding(dp(16),dp(4),dp(16),dp(16));pageHost.addView(page,new FrameLayout.LayoutParams(-1,-2));pages.add(page);}
         AnimatedNavigation nav=new AnimatedNavigation(this);bottomNavigation=nav;nav.setPadding(dp(6),dp(2),dp(6),0);nav.setBackgroundColor(0xed171820);root.addView(nav,new LinearLayout.LayoutParams(-1,dp(68)));
-        String[] labels={"Главная","Раздача","Telegram","Настройки"};for(int i=0;i<4;i++){final int index=i;NavigationItem item=new NavigationItem(this,i,labels[i]);item.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22c2b3ff),shape(0x00000000,18),null));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));navigation.add(item);item.setOnClickListener(v->showPage(index,true));}
-        if(Edition.ROOT)nav.setVisibility(View.GONE);
+        String[] labels={"Главная",Edition.ROOT?"Устройства":"Раздача","Telegram","Настройки"};for(int i=0;i<4;i++){final int index=i;NavigationItem item=new NavigationItem(this,i,labels[i]);item.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22c2b3ff),shape(0x00000000,18),null));if(!Edition.ROOT||i!=2)nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));navigation.add(item);item.setOnClickListener(v->showPage(index,true));}
+        
         LinearLayout content=pages.get(0);
         LinearLayout hero=card(content,"","");
         LinearLayout heroRow=new LinearLayout(this);heroRow.setGravity(Gravity.CENTER_VERTICAL);hero.addView(heroRow);
@@ -358,7 +360,8 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.11  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.12  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        if(Edition.ROOT){pages.get(1).removeAllViews();LinearLayout dc=card(pages.get(1),"","Устройства точки доступа");deviceSummary=text("Включите ROOT-раздачу",13,MUTED);dc.addView(deviceSummary);deviceRows=column();dc.addView(deviceRows);explain(dc,"Как считается трафик","IPv4, пересылка между точкой доступа и VPN. Счётчики за текущий сеанс с момента обнаружения клиента. Аппаратный offload, IPv6 и ручной HTTP/SOCKS-прокси могут не учитываться. MAC может меняться, при переназначении IP счётчик относится к адресу, а не к MAC; ARP не гарантирует, что устройство онлайн.");}
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void showJournal(){
@@ -722,7 +725,10 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==31 && hotspotAfterPermission){hotspotAfterPermission=false;if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)requestHotspot();else toast("Для создания Wi-Fi-сети нужно разрешение. Можно включить системную точку доступа.");}}
     private void send(String action){try{startForegroundService(new Intent(this,ProxyService.class).setAction(action));render();}catch(Exception e){toast("Не удалось запустить службу: "+e.getMessage());}}
+    private static String deviceBytes(long n){if(n<1024)return n+" Б";if(n<1048576)return String.format(Locale.ROOT,"%.1f КБ",n/1024.0);if(n<1073741824)return String.format(Locale.ROOT,"%.1f МБ",n/1048576.0);return String.format(Locale.ROOT,"%.2f ГБ",n/1073741824.0);}
+    private void renderDevices(){if(deviceRows==null||currentPage!=1)return;DeviceStats stats=RootShare.devices;List<DeviceStats.Client> list=stats.snapshot();String header=!stats.active()?"ROOT-раздача выключена · последний сеанс":!stats.ready()?"Ожидание счётчиков IPv4…":"Клиентов обнаружено: "+list.size()+" · текущий сеанс";deviceSummary.setText(header);StringBuilder key=new StringBuilder(header);for(DeviceStats.Client c:list)key.append(c.ip).append(c.mac).append(c.state).append(c.up).append(c.down).append(stats.active()?c.upSpeed:0).append(stats.active()?c.downSpeed:0);if(key.toString().equals(deviceSignature))return;deviceSignature=key.toString();deviceRows.removeAllViews();for(DeviceStats.Client c:list){LinearLayout item=card(deviceRows,"",c.ip);item.addView(text("MAC: "+c.mac+" · "+c.state,12,MUTED));item.addView(text("↓ "+deviceBytes(c.down)+"   ↑ "+deviceBytes(c.up),15,INK));item.addView(text("↓ "+deviceBytes(stats.active()?c.downSpeed:0)+"/с   ↑ "+deviceBytes(stats.active()?c.upSpeed:0)+"/с",12,ACCENT));}if(list.isEmpty())deviceRows.addView(text("Пока нет обнаруженных клиентов",13,MUTED));}
     private void render(){
+        renderDevices();
         if(rootShareInfo!=null)rootShareInfo.setText(RootShare.status);
         if(state==null)return;
         if(mtQrDialog!=null && mtQrDialog.isShowing())try{if(!ProxyService.mtgRunning || !mtQrIdentity.equals(MTProtoConfig.link(chosenIp(),ProxyService.mtgPort,ProxyService.mtgSecret)))mtQrDialog.dismiss();}catch(Exception ignored){mtQrDialog.dismiss();}

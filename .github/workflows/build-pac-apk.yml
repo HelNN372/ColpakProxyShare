@@ -38,6 +38,8 @@ jobs:
           mkdir -p /tmp/colpak-tests
           javac -d /tmp/colpak-tests app/src/main/java/ru/colpak/share/LogJournal.java tests/LogJournalTest.java
           java -cp /tmp/colpak-tests ru.colpak.share.LogJournalTest
+          javac -d /tmp/colpak-tests app/src/main/java/ru/colpak/share/DeviceStats.java tests/DeviceStatsTest.java
+          java -cp /tmp/colpak-tests ru.colpak.share.DeviceStatsTest
           javac -d /tmp/colpak-tests app/src/main/java/ru/colpak/share/RussianApps.java tests/RussianAppsTest.java
           java -cp /tmp/colpak-tests ru.colpak.share.RussianAppsTest
       - name: Build both signed APKs
@@ -57,7 +59,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/colpak.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.11
+          name: ColpakProxyShare-2.0.12
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -66,5 +68,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.11 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
-          gh release create v2.0.11 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.11" --notes "Standard: PAC, DDNS, Shizuku. ROOT: domain split routing and scoped IPv4 forwarding. Both editions: filtered journal and retention. ROOT: simplified VPN controls and hide-to-background shortcut. Separate Android package IDs. Permanent signing key. Russian apps preset. Journal shows up to 500 rows; export all retained records as TXT."
+          if gh release view v2.0.12 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
+          gh release create v2.0.12 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.12" --notes "Standard: PAC, DDNS, Shizuku. ROOT: domain split routing and scoped IPv4 forwarding. Both editions: filtered journal and retention. ROOT: simplified VPN controls and hide-to-background shortcut. Separate Android package IDs. Permanent signing key. Russian apps preset. ROOT devices tab with scoped per-client IPv4 traffic counters and speed."
