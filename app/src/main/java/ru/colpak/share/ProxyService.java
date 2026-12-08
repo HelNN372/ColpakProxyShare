@@ -28,7 +28,7 @@ public class ProxyService extends Service {
     public static volatile String activeUser="", activePassword="", activeProfile="";
     public static volatile boolean activeAuth=true;
     public static volatile String activeEngine="ещё не выбрано";
-    private static final StringBuilder journal=new StringBuilder();
+    private static final LogJournal journal=new LogJournal();
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile Process core;
@@ -72,11 +72,13 @@ public class ProxyService extends Service {
     private WifiManager.LocalOnlyHotspotReservation reservation;
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifiLock;
-    public static synchronized String logs() { return journal.toString(); }
+    public static synchronized String logs() { return journal.snapshot(0,""); }
+    public static String filteredLogs(int filter,String query){return journal.snapshot(filter,query);}
+    public static void clearLogs(){journal.clear();}
+    public static void clearOldLogs(long age){journal.clearOlder(age);}
     public static void diagnostic(String value) { log("Проверка: "+value); }
     private static synchronized void log(String value) {
-        journal.append(value).append('\n');
-        if(journal.length()>120000) journal.delete(0,journal.length()-120000);
+        journal.add(value);
     }
     @Override public void onCreate() {
         super.onCreate(); destroyed=false;
@@ -162,7 +164,7 @@ public class ProxyService extends Service {
         try {
             android.content.SharedPreferences p=getSharedPreferences("share",MODE_PRIVATE);
             JSONArray profiles=new JSONArray(p.getString("profiles","[]"));
-            synchronized(ProxyService.class){journal.setLength(0);}
+            log("— Новый запуск VPN / прокси —");
             activeHapp=false;
             JSONObject stored=profiles.getJSONObject(p.getInt("selected",0));
             // Reparse the saved URI so older installations gain newly supported fields.

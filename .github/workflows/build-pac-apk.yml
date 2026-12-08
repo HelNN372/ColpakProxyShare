@@ -20,10 +20,14 @@ jobs:
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+      - run: |
+          mkdir -p /tmp/colpak-tests
+          javac -d /tmp/colpak-tests app/src/main/java/ru/colpak/share/LogJournal.java tests/LogJournalTest.java
+          java -cp /tmp/colpak-tests ru.colpak.share.LogJournalTest
       - run: chmod +x build-*.sh && ./build-apk.sh standard && ./build-apk.sh root
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.5
+          name: ColpakProxyShare-2.0.6
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -32,4 +36,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v2.0.5 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.5" --notes "Standard: PAC, DDNS, Shizuku. ROOT: domain split routing and scoped IPv4 forwarding. Both editions: per-app VPN exclusions. Separate Android package IDs. Fresh signing key; save settings before reinstalling."
+          gh release create v2.0.6 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.6" --notes "Standard: PAC, DDNS, Shizuku. ROOT: domain split routing and scoped IPv4 forwarding. Both editions: filtered journal and retention. ROOT: simplified VPN controls and hide-to-background shortcut. Separate Android package IDs. Fresh signing key; save settings before reinstalling."

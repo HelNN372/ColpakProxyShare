@@ -43,9 +43,9 @@ public class MainActivity extends Activity {
     private int currentPage=0;
     private final String[] pageNames={"Колпак","Раздача","Telegram","Настройки"};
     private void showPage(int index,boolean animate){
-        int previous=currentPage;currentPage=Math.max(0,Math.min(3,index));int generation=++transitionGeneration;
+        int previous=currentPage;currentPage=Edition.ROOT?(index==3?3:0):Math.max(0,Math.min(3,index));int generation=++transitionGeneration;
         boolean motion=animate && previous!=currentPage && android.animation.ValueAnimator.areAnimatorsEnabled();
-        pageTitle.setText(pageNames[currentPage]);if(connectionControl!=null)connectionControl.foreground(currentPage==0);if(bottomNavigation!=null)bottomNavigation.select(currentPage,motion);
+        pageTitle.setText(Edition.ROOT&&currentPage==0?"Колпак ROOT":pageNames[currentPage]);if(connectionControl!=null)connectionControl.foreground(currentPage==0);if(bottomNavigation!=null)bottomNavigation.select(currentPage,motion);
         for(int i=0;i<pages.size();i++){LinearLayout page=pages.get(i);page.animate().cancel();page.animate().withEndAction(null);page.setVisibility(i==currentPage?View.VISIBLE:View.GONE);page.setAlpha(1);page.setTranslationX(0);page.setTranslationY(0);page.setScaleX(1);page.setScaleY(1);navigation.get(i).setSelected(i==currentPage);}
         pageScroll.scrollTo(0,0);
         if(motion){
@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
     private TextView subscriptionName,subscriptionTraffic,subscriptionExpiry,subscriptionUpdated;
     private ProgressBar subscriptionProgress;
     private Button refreshSubscription;
-    private Dialog serverPicker,mtQrDialog;
+    private Dialog serverPicker,mtQrDialog,journalDialog;
     private String mtQrIdentity="";
     private TextView state,details,serverDetails,hotspotDetails,addressText,pacAddress,pacHint;
     private Button pacCopy;
@@ -132,15 +132,16 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,insets)->{ if(Build.VERSION.SDK_INT>=30){android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(a.left,a.top,a.right,a.bottom);}else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(dp(20),dp(14),dp(20),dp(14));root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
         pageTitle=text("Колпак",26,INK);pageTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));toolbar.addView(pageTitle,new LinearLayout.LayoutParams(0,-2,1));
-        TextView badge=text("VPN + SHARE",10,ACCENT);badge.setLetterSpacing(.1f);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(shape(0xff262235,20));toolbar.addView(badge);
+        TextView badge=text(Edition.ROOT?"ROOT":"VPN + SHARE",10,ACCENT);badge.setLetterSpacing(.1f);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(shape(0xff262235,20));toolbar.addView(badge);
         pageScroll=new SwipeScrollView(this);pageScroll.listener(new SwipeScrollView.Listener(){
-            public void drag(float distance){if(android.animation.ValueAnimator.areAnimatorsEnabled()){LinearLayout page=pages.get(currentPage);page.animate().cancel();page.setTranslationX(Math.max(-dp(48),Math.min(dp(48),distance*.22f)));}}
-            public void release(int direction){int next=currentPage+direction;if(direction!=0 && next>=0 && next<pages.size()){pageScroll.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);showPage(next,true);}else{LinearLayout page=pages.get(currentPage);if(android.animation.ValueAnimator.areAnimatorsEnabled())page.animate().translationX(0).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(1)).start();else page.setTranslationX(0);}}
+            public void drag(float distance){if(Edition.ROOT)return;if(android.animation.ValueAnimator.areAnimatorsEnabled()){LinearLayout page=pages.get(currentPage);page.animate().cancel();page.setTranslationX(Math.max(-dp(48),Math.min(dp(48),distance*.22f)));}}
+            public void release(int direction){if(Edition.ROOT)return;int next=currentPage+direction;if(direction!=0 && next>=0 && next<pages.size()){pageScroll.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);showPage(next,true);}else{LinearLayout page=pages.get(currentPage);if(android.animation.ValueAnimator.areAnimatorsEnabled())page.animate().translationX(0).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(1)).start();else page.setTranslationX(0);}}
         });pageScroll.setFillViewport(true);pageScroll.setVerticalScrollBarEnabled(false);root.addView(pageScroll,new LinearLayout.LayoutParams(-1,0,1));
         FrameLayout pageHost=new FrameLayout(this);pageScroll.addView(pageHost);
         for(int i=0;i<4;i++){LinearLayout page=column();page.setPadding(dp(16),dp(4),dp(16),dp(16));pageHost.addView(page,new FrameLayout.LayoutParams(-1,-2));pages.add(page);}
         AnimatedNavigation nav=new AnimatedNavigation(this);bottomNavigation=nav;nav.setPadding(dp(6),dp(2),dp(6),0);nav.setBackgroundColor(0xed171820);root.addView(nav,new LinearLayout.LayoutParams(-1,dp(68)));
         String[] labels={"Главная","Раздача","Telegram","Настройки"};for(int i=0;i<4;i++){final int index=i;NavigationItem item=new NavigationItem(this,i,labels[i]);item.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22c2b3ff),shape(0x00000000,18),null));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));navigation.add(item);item.setOnClickListener(v->showPage(index,true));}
+        if(Edition.ROOT)nav.setVisibility(View.GONE);
         LinearLayout content=pages.get(0);
         LinearLayout hero=card(content,"","");
         LinearLayout heroRow=new LinearLayout(this);heroRow.setGravity(Gravity.CENTER_VERTICAL);hero.addView(heroRow);
@@ -152,6 +153,13 @@ public class MainActivity extends Activity {
         vpnHome=serviceSwitch(hero,"VPN","Для приложений этого телефона");vpnHome.setOnClickListener(v->requestSwitch(0,vpnHome.isChecked(),this::togglePhoneVpn));
         proxyHome=serviceSwitch(hero,"Прокси","HTTP / SOCKS5 для устройств");proxyHome.setOnClickListener(v->requestSwitch(1,proxyHome.isChecked(),this::toggleProxy));
         mtHome=serviceSwitch(hero,"MTProto","Доступ к Telegram");mtHome.setOnClickListener(v->requestSwitch(2,mtHome.isChecked(),this::toggleMTProto));
+        if(Edition.ROOT){
+            ((View)proxyHome.getParent()).setVisibility(View.GONE);
+            ((View)mtHome.getParent()).setVisibility(View.GONE);
+            Button settings=button("Настройки VPN",false),logs=button("Журнал",false);
+            settings.setOnClickListener(v->showPage(3,false));logs.setOnClickListener(v->showJournal());pair(content,settings,logs);
+            Button back=button("‹ На главную",false);addButton(pages.get(3),back);back.setOnClickListener(v->showPage(0,false));
+        }
         subscriptionCard=card(content,"","Подписка");
         subscriptionName=text("",18,INK);subscriptionName.setTypeface(null,Typeface.BOLD);subscriptionCard.addView(subscriptionName);
         subscriptionTraffic=text("",14,INK);gap(subscriptionCard,8);subscriptionCard.addView(subscriptionTraffic);
@@ -176,6 +184,7 @@ public class MainActivity extends Activity {
         udpServerChoice.setOnClickListener(v->chooseRoute(true));
         Button shareDetails=button("Данные для устройств  ↗",false);shareDetails.setOnClickListener(v->showPage(1,true));Button telegramDetails=button("Ссылка Telegram  ↗",false);telegramDetails.setOnClickListener(v->showPage(2,true));pair(content,shareDetails,telegramDetails);
         Button qrButton=button("QR-код MTProto",true);qrButton.setMinHeight(dp(60));qrButton.setCompoundDrawablePadding(dp(10));addButton(content,qrButton);qrButton.setOnClickListener(v->showMtprotoQr());
+        if(Edition.ROOT){((View)shareDetails.getParent()).setVisibility(View.GONE);qrButton.setVisibility(View.GONE);}
 
         LinearLayout shareCard=card(pages.get(1),"","Прокси для устройств");
         details=text("",12,MUTED);shareCard.addView(details);start=button("Включить прокси",true);addButton(shareCard,start);start.setOnClickListener(v->toggleProxy());
@@ -302,7 +311,9 @@ public class MainActivity extends Activity {
         shStart.setOnClickListener(v->shizukuNetwork.call(2));shStop.setOnClickListener(v->shizukuNetwork.call(3));
         explain(shCard,"Экспериментальный режим","Нужен запущенный Shizuku и разрешение. Управление раздачей зависит от Android и прошивки. При ошибке используйте системные настройки Wi-Fi. Фиксированный IP не обещается; PAC/DDNS работают независимо.");
         if(Edition.ROOT){
-        LinearLayout rootCard=card(pages.get(3),"","Root · прозрачная раздача (эксперимент)");
+        LinearLayout rootCard=card(content,"","ROOT · прозрачная раздача");
+        content.removeView(rootCard);content.addView(rootCard,1);
+        Button accessPoint=button("Точка доступа Android",false);addButton(rootCard,accessPoint);accessPoint.setOnClickListener(v->openSystemHotspot());
         Switch rootDirect=new Switch(this);rootDirect.setText(".ru, .su, .рф и свои домены напрямую");rootDirect.setTextColor(INK);rootDirect.setChecked(prefs.getBoolean("root_direct_ru",true));rootCard.addView(rootDirect);
         rootDirect.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("root_direct_ru",on).apply();toast("Переподключите личный VPN и Root-раздачу");});
         rootShareInfo=text(RootShare.status,13,MUTED);rootCard.addView(rootShareInfo);
@@ -310,6 +321,13 @@ public class MainActivity extends Activity {
         rootStart.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Экспериментальная Root-раздача").setMessage("Требуются активный личный VPN и системная точка доступа. Для клиентов будут добавлены временные маршруты в TUN и разрешения IPv4 FORWARD. Аппаратный/BPF offload может обходить их; это не kill switch. При наличии профиля Happ используются его правила на Xray; иначе работают локальные исключения Root. Проверьте IP клиента.").setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,w)->{RootShare.start();render();}).show());
         rootStop.setOnClickListener(v->{RootShare.stop();render();});
         explain(rootCard,"Как работает Root","KernelSU должен разрешить этому приложению команду su. Режим не меняет DHCP, не отключает SELinux и не сбрасывает сетевые правила. При штатной остановке VPN собственные правила удаляются. При ошибке пользуйтесь PAC.");
+        }
+        if(Edition.ROOT){
+            authCard.setVisibility(View.GONE);ddnsCard.setVisibility(View.GONE);shCard.setVisibility(View.GONE);
+            bypassRu.setVisibility(View.GONE);
+            // Keep custom domains available for the fallback routing when Happ is absent.
+            ((TextView)bypassCard.getChildAt(0)).setText("ROOT · резервные исключения");
+            
         }
         LinearLayout background=card(pages.get(3),"","Приложение");
         Switch keepRunning=new Switch(this);
@@ -332,13 +350,47 @@ public class MainActivity extends Activity {
         Button hide=button("Скрыть из недавних",false);
         addButton(background,hide);
         hide.setOnClickListener(v->hideFromRecents());
+        if(Edition.ROOT){Button quickHide=button("Скрыть и оставить работать",false);addButton(content,quickHide);content.removeView(quickHide);content.addView(quickHide,2);quickHide.setOnClickListener(v->{keepRunning.setChecked(true);hideFromRecents();});}
         background.addView(text("Если раздача останавливается при смахивании, сверните окно этой кнопкой. Открыть приложение снова можно с главного экрана или из уведомления.",12,MUTED));
         Button battery=button("Батарея",false);battery.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Разрешите работу в фоне").setMessage("В настройках батареи найдите «Колпак · Раздача» и выберите «Без ограничений». На iQOO также разрешите фоновую активность / автозапуск, если эти пункты доступны. Не нажимайте «Принудительно остановить».").setNegativeButton("Закрыть",null).setPositiveButton("Открыть настройки",(d,w)->openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)).show());
-        Button journal=button("Журнал",false);journal.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Диагностика").setMessage("Ядро: "+ProxyService.activeEngine+" · ARM64\nVLESS: Xray 26.11.9 / HY2: sing-box 1.12.12\n\n"+(ProxyService.logs().isEmpty()?"Записей пока нет.":ProxyService.logs())).setNeutralButton("Скопировать",(d,w)->{ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Диагностика прокси",ProxyService.logs());if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Журнал скопирован");}).setPositiveButton("Закрыть",null).show());
+        Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.5  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.6  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
+    }
+    private void showJournal(){
+        if(journalDialog!=null && journalDialog.isShowing())return;
+        LinearLayout panel=column();panel.setPadding(dp(16),dp(8),dp(16),dp(8));
+        Spinner filter=new Spinner(this);setSpinner(filter,Arrays.asList(LogJournal.FILTERS));panel.addView(filter,new LinearLayout.LayoutParams(-1,dp(48)));
+        EditText search=field(panel,"Поиск по домену, IP или тексту","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setHint("telegram, 10.225..., broken pipe");
+        Switch live=new Switch(this);live.setText("Автообновление");live.setTextColor(INK);live.setChecked(true);panel.addView(live);
+        TextView count=text("",12,MUTED);panel.addView(count);
+        ScrollView scroll=new ScrollView(this);TextView output=text("",12,INK);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);scroll.addView(output);panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));
+        final String[] shown={""};
+        Runnable update=()->{
+            String value=ProxyService.filteredLogs(filter.getSelectedItemPosition(),search.getText().toString());
+            if(!value.equals(shown[0])||output.length()==0){
+                boolean bottom=scroll.getScrollY()+scroll.getHeight()>=output.getHeight()-dp(24);
+                shown[0]=value;output.setText(value.isEmpty()?"Нет записей по фильтру":value);
+                if(bottom)scroll.post(()->scroll.scrollTo(0,output.getHeight()));
+            }
+            count.setText("Строк: "+(value.isEmpty()?0:value.split("\\n").length)+" · до 24 ч / 5000 записей");
+        };
+        Button refresh=button("Обновить",false), copy=button("Копировать",false);pair(panel,refresh,copy);
+        refresh.setOnClickListener(v->update.run());copy.setOnClickListener(v->{
+            ClipData clip=ClipData.newPlainText("Журнал Колпак",shown[0]);
+            if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}
+            ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);toast("Отфильтрованный журнал скопирован");
+        });
+        Button clear=button("Очистить…",false);addButton(panel,clear);clear.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Очистка журнала").setItems(new String[]{"Старше 15 минут","Старше часа","Все записи"},(d,i)->{if(i==2)ProxyService.clearLogs();else ProxyService.clearOldLogs(i==0?900000L:3600000L);update.run();}).setNegativeButton("Отмена",null).show());
+        filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int i,long id){update.run();}public void onNothingSelected(AdapterView<?> p){}});
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){update.run();}public void afterTextChanged(android.text.Editable e){}});
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Журнал · "+ProxyService.activeEngine).setView(panel).setPositiveButton("Закрыть",null).create();
+        journalDialog=dialog;
+        Runnable poll=new Runnable(){public void run(){if(!dialog.isShowing())return;if(live.isChecked())update.run();handler.postDelayed(this,1000);}};
+        dialog.setOnDismissListener(d->{handler.removeCallbacks(poll);if(journalDialog==dialog)journalDialog=null;});dialog.show();update.run();handler.postDelayed(poll,1000);
     }
     private void chooseVpnApps(Runnable changed){
         java.util.TreeMap<String,String> available=new java.util.TreeMap<>();
@@ -356,8 +408,8 @@ public class MainActivity extends Activity {
     }
     private void togglePhoneVpn(){
         if(PhoneVpnService.stopping){render();return;}
-        if(pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting){pendingPhoneVpn=false;PhoneVpnService.stop(this);render();return;}
-        if(!ProxyService.running && !ProxyService.starting){if(!saveAndValidate())return;notificationPermission();send(ProxyService.START);}
+        if(pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting){pendingPhoneVpn=false;PhoneVpnService.stop(this);if(Edition.ROOT && (ProxyService.running||ProxyService.starting))send(ProxyService.STOP);render();return;}
+        if(!ProxyService.running && !ProxyService.starting){if(!saveAndValidate())return;if(Edition.ROOT)prefs.edit().putBoolean("mtproto_enabled",false).apply();notificationPermission();send(ProxyService.START);}
         pendingPhoneVpn=true;pendingPhoneVpnSince=SystemClock.elapsedRealtime();maybeStartPhoneVpn();render();
     }
     private void maybeStartPhoneVpn(){
@@ -676,6 +728,6 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onResume(){super.onResume();try{setRecentsVisibility(true);}catch(RuntimeException ignored){}if(ambient!=null)ambient.foreground(true);if(connectionControl!=null)connectionControl.foreground(currentPage==0);handler.removeCallbacks(refresh);handler.post(refresh);}
-    @Override protected void onDestroy(){if(shizukuNetwork!=null)shizukuNetwork.close();if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();super.onDestroy();}
+    @Override protected void onDestroy(){if(shizukuNetwork!=null)shizukuNetwork.close();if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();if(journalDialog!=null)journalDialog.dismiss();super.onDestroy();}
     @Override protected void onPause(){for(DisclosureView panel:disclosures)panel.finish();vpnHome.finish();proxyHome.finish();mtHome.finish();if(ambient!=null)ambient.foreground(false);if(bottomNavigation!=null)bottomNavigation.finish();for(NavigationItem item:navigation)item.finish();++transitionGeneration;for(int i=0;i<pages.size();i++){LinearLayout page=pages.get(i);page.animate().cancel();page.animate().withEndAction(null);page.setAlpha(1);page.setTranslationX(0);page.setScaleX(1);page.setScaleY(1);page.setVisibility(i==currentPage?View.VISIBLE:View.GONE);}if(connectionControl!=null)connectionControl.foreground(false);save();handler.removeCallbacks(refresh);super.onPause();}
 }

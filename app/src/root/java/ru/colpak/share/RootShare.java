@@ -33,8 +33,8 @@ final class RootShare {
     }
     static synchronized void start(){
         if(busy || process!=null)return;
-        if(!PhoneVpnService.running || !ProxyService.running){status="Сначала включите личный VPN и системную точку доступа";return;}
-        busy=true;status="Запрашиваем root…";long token=++generation;
+        if(!PhoneVpnService.running || !ProxyService.running){status="Сначала включите личный VPN и системную точку доступа";ProxyService.diagnostic("Root: "+status);return;}
+        busy=true;status="Запрашиваем root…";ProxyService.diagnostic(status);long token=++generation;
         new Thread(()->run(token),"root-share").start();
     }
     private static void run(long token){
@@ -64,16 +64,16 @@ final class RootShare {
                 else Thread.sleep(100);
             }
             if(!ready)throw new IOException("Root/маршруты не подтверждены");
-            synchronized(RootShare.class){if(token!=generation)return;status="Root-маршруты и IPv4 FORWARD установлены: "+ap+" → "+vpn+" (проверьте клиент)";}
+            synchronized(RootShare.class){if(token!=generation)return;status="Root-маршруты и IPv4 FORWARD установлены: "+ap+" → "+vpn+" (проверьте клиент)";ProxyService.diagnostic(status); }
             OutputStream pipe=child.getOutputStream();
             while(child.isAlive() && PhoneVpnService.running && ProxyService.running && token==generation){
                 pipe.write("ping\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));pipe.flush();Thread.sleep(1000);
             }
-        }catch(Exception e){synchronized(RootShare.class){if(token==generation)status="Root: "+e.getMessage();}}
+        }catch(Exception e){synchronized(RootShare.class){if(token==generation){status="Root: "+e.getMessage();ProxyService.diagnostic(status); }}}
         finally{
             if(child!=null){try{child.getOutputStream().close();}catch(Exception ignored){}try{if(!child.waitFor(5,TimeUnit.SECONDS))child.destroy();}catch(Exception ignored){}}
             synchronized(RootShare.class){if(process==child)process=null;busy=false;if(status.startsWith("Root-маршруты") || status.startsWith("Запрашиваем"))status="Root-раздача выключена";}
         }
     }
-    static synchronized void stop(){++generation;status="Root-раздача выключена";if(process!=null)try{process.getOutputStream().close();}catch(Exception ignored){}}
+    static synchronized void stop(){++generation;status="Root-раздача выключена";ProxyService.diagnostic(status);if(process!=null)try{process.getOutputStream().close();}catch(Exception ignored){}}
 }
