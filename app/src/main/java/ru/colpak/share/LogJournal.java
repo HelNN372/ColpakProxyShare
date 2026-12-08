@@ -44,15 +44,13 @@ final class LogJournal {
         Entry[] copy;long rev;
         synchronized(this){prune(System.currentTimeMillis()-DAY);copy=entries.toArray(new Entry[0]);rev=revision;}
         String needle=query.toLowerCase(Locale.ROOT).trim();
-        ArrayList<String> latest=new ArrayList<>();int total=0,chars=0;
+        ArrayList<String> latest=new ArrayList<>();int total=0;
         for(int i=copy.length-1;i>=0;i--){
             String line=copy[i].line,lower=line.toLowerCase(Locale.ROOT);
             if(!lower.contains(needle)||!matches(lower,filter))continue;
             total++;
-            if(latest.size()>=250||chars>=48000)continue;
-            int room=48000-chars;
-            if(line.length()>room)line=line.substring(0,Math.max(0,room-1))+"…";
-            latest.add(line);chars+=line.length()+1;
+            if(latest.size()>=500)continue;
+            latest.add(line);
         }
         Collections.reverse(latest);
         return new Preview(latest,total,rev);

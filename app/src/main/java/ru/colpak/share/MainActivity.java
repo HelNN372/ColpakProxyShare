@@ -358,7 +358,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.10  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.11  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void showJournal(){
@@ -405,7 +405,7 @@ public class MainActivity extends Activity {
                             else if(anchor!=null){int pos=result.lines.indexOf(anchor);if(pos>=0)list.setSelectionFromTop(pos,top);}
                         }
                         lastRevision[0]=result.revision;
-                        count.setText("Показано: "+result.lines.size()+" из "+result.total+" · последние записи");
+                        count.setText("Показано: "+result.lines.size()+" из "+result.total+" · максимум 500");
                     }
                     if(queued[0]||seq!=request[0])launch[0].run();
                 });
@@ -417,6 +417,11 @@ public class MainActivity extends Activity {
             ClipData clip=ClipData.newPlainText("Журнал Колпак",String.join("\n",shown[0]));
             if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}
             ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);toast("Показанные записи скопированы");
+        });
+        Button export=button("Сохранить весь журнал в TXT",false);addButton(panel,export);export.setOnClickListener(v->{
+            Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain");
+            intent.putExtra(Intent.EXTRA_TITLE,"Colpak-journal-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+".txt");
+            try{startActivityForResult(intent,42);}catch(Exception e){toast("Не удалось открыть сохранение: "+e.getMessage());}
         });
         Button clear=button("Очистить…",false);addButton(panel,clear);clear.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Очистка журнала").setItems(new String[]{"Старше 15 минут","Старше часа","Все записи"},(d,i)->{if(i==2)ProxyService.clearLogs();else ProxyService.clearOldLogs(i==0?900000L:3600000L);changed.run();}).setNegativeButton("Отмена",null).show());
         filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int i,long id){changed.run();}public void onNothingSelected(AdapterView<?> p){}});
@@ -478,7 +483,7 @@ public class MainActivity extends Activity {
         else if(elapsed>210000){pendingPhoneVpn=false;send(ProxyService.STOP);toast("Запуск превысил лимит времени. Проверьте журнал.");}
     }
     private void startPhoneVpnService(){if(!ProxyService.running){toast("Сначала запустите основной прокси");return;}try{startForegroundService(new Intent(this,PhoneVpnService.class));}catch(Exception e){toast("Не удалось включить VPN: "+e.getMessage());}}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==41){if(result==RESULT_OK)startPhoneVpnService();else toast("Android не выдал разрешение на VPN");}}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==41){if(result==RESULT_OK)startPhoneVpnService();else toast("Android не выдал разрешение на VPN");}else if(request==42&&result==RESULT_OK&&data!=null&&data.getData()!=null){Uri uri=data.getData();new Thread(()->{try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new java.io.IOException("Нет доступа к файлу");out.write(ProxyService.filteredLogs(0,"").getBytes(java.nio.charset.StandardCharsets.UTF_8));runOnUiThread(()->toast("Журнал сохранён в TXT"));}catch(Exception e){runOnUiThread(()->toast("Ошибка сохранения: "+e.getMessage()));}},"journal-export").start();}}
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("page",currentPage);state.putBoolean("pendingPhoneVpn",pendingPhoneVpn);state.putLong("pendingPhoneVpnSince",pendingPhoneVpnSince);super.onSaveInstanceState(state);}
     private void toggleMTProto(){
         if(ProxyService.mtgRunning || ProxyService.mtgStarting){prefs.edit().putBoolean("mtproto_enabled",false).apply();send(ProxyService.MT_STOP);return;}
