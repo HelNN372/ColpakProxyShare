@@ -119,12 +119,18 @@ public class PhoneVpnService extends VpnService {
             ProxyService.diagnostic("VPN телефона: "+(compatible?"IPv4, DNS по TCP, MTU 1280":"IPv4/IPv6, MTU 1500")
                 +" · UDP/443 "+(allowUdp443?"разрешён":"отклоняется"));
             Builder builder=new Builder().setSession("Колпак VPN + раздача").setMtu(compatible?PhoneVpnConfig.COMPAT_MTU:1500).setBlocking(false)
-                .addAddress("172.19.0.2",30).addAddress("fdfe:dcba:9876::2",126).addDnsServer("9.9.9.9")
-                .addDisallowedApplication(getPackageName());
+                .addAddress("172.19.0.2",30).addAddress("fdfe:dcba:9876::2",126).addDnsServer("9.9.9.9");
+            boolean only=preferences.getBoolean("vpn_apps_only",false);
+            if(!only)builder.addDisallowedApplication(getPackageName());
+            int applied=0;
             for(String pkg:preferences.getStringSet("vpn_app_exclusions",java.util.Collections.emptySet())){
                 if(pkg.equals(getPackageName()))continue;
-                try{builder.addDisallowedApplication(pkg);ProxyService.diagnostic("Приложение вне VPN: "+pkg);}catch(android.content.pm.PackageManager.NameNotFoundException e){ProxyService.diagnostic("Приложение не найдено: "+pkg);}
+                try{
+                    if(only)builder.addAllowedApplication(pkg);else builder.addDisallowedApplication(pkg);
+                    applied++;ProxyService.diagnostic((only?"Приложение через VPN: ":"Приложение вне VPN: ")+pkg);
+                }catch(android.content.pm.PackageManager.NameNotFoundException e){ProxyService.diagnostic("Приложение не найдено: "+pkg);}
             }
+            if(only && applied==0)throw new IOException("Выберите хотя бы одно установленное приложение для режима «Только выбранные через VPN»");
             if(Build.VERSION.SDK_INT>=33){
                 builder.addRoute("0.0.0.0",0);for(String cidr:PhoneVpnConfig.LAN4)builder.excludeRoute(prefix(cidr));
                 builder.addRoute("::",0);for(String cidr:PhoneVpnConfig.LAN6)builder.excludeRoute(prefix(cidr));

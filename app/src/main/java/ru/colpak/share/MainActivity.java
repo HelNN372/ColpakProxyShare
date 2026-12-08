@@ -237,10 +237,17 @@ public class MainActivity extends Activity {
         CheckBox show=new CheckBox(this);show.setText("Показать пароль");show.setTextColor(MUTED);credentials.addView(show);show.setOnCheckedChangeListener((b,on)->{password.setInputType(InputType.TYPE_CLASS_TEXT|(on?InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:InputType.TYPE_TEXT_VARIATION_PASSWORD));password.setSelection(password.length());});
         requireAuth.setOnCheckedChangeListener((v,on)->{save();render();});
         explain(authCard,"О доступе без пароля","Без авторизации прокси доступен устройствам вашей локальной сети. Защитите саму Wi-Fi-сеть паролем. Для изменения параметров остановите прокси; порты должны быть разными, от 1024 до 65535.");
-        LinearLayout appsCard=card(pages.get(3),"","VPN · исключения приложений");
+        LinearLayout appsCard=card(pages.get(3),"","VPN · маршрутизация приложений");
         TextView appCount=text("",13,MUTED);appsCard.addView(appCount);
-        Runnable updateAppCount=()->appCount.setText("Исключено: "+prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()).size());
+        Runnable updateAppCount=()->appCount.setText((prefs.getBoolean("vpn_apps_only",false)?"Только через VPN: ":"Мимо VPN: ")+prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()).size());
         updateAppCount.run();
+        RadioGroup modes=new RadioGroup(this);modes.setOrientation(RadioGroup.VERTICAL);
+        RadioButton exclusion=new RadioButton(this),inclusion=new RadioButton(this);
+        exclusion.setId(View.generateViewId());exclusion.setText("Выбранные мимо VPN");exclusion.setTextColor(INK);
+        inclusion.setId(View.generateViewId());inclusion.setText("Только выбранные через VPN");inclusion.setTextColor(INK);
+        modes.addView(exclusion);modes.addView(inclusion);appsCard.addView(modes);
+        modes.check(prefs.getBoolean("vpn_apps_only",false)?inclusion.getId():exclusion.getId());
+        modes.setOnCheckedChangeListener((group,id)->{prefs.edit().putBoolean("vpn_apps_only",id==inclusion.getId()).apply();updateAppCount.run();toast("Переподключите личный VPN");});
         Button pickApps=button("Выбрать приложения",false);addButton(appsCard,pickApps);pickApps.setOnClickListener(v->chooseVpnApps(updateAppCount));
         Button manualApp=button("Добавить имя пакета",false);addButton(appsCard,manualApp);manualApp.setOnClickListener(v->{
             EditText input=new EditText(this);input.setSingleLine(true);input.setHint("com.example.app");
@@ -251,7 +258,7 @@ public class MainActivity extends Activity {
                 prefs.edit().putStringSet("vpn_app_exclusions",selected).apply();updateAppCount.run();toast("Переподключите личный VPN");
             }).show();
         });
-        explain(appsCard,"Как работают исключения","Приложения этого телефона используют обычный интернет. Не влияет на приложения других устройств, подключённых к раздаче. После изменения перезапустите личный VPN и Root-раздачу.");
+        explain(appsCard,"Как работают исключения","В режиме обхода выбранные приложения используют обычный интернет. В режиме «Только выбранные» остальные приложения идут напрямую. Не влияет на приложения других устройств, подключённых к раздаче. После изменения перезапустите личный VPN и Root-раздачу.");
         LinearLayout bypassCard=card(pages.get(3),"","PAC · исключения прокси");
         Switch bypassRu=new Switch(this);bypassRu.setText("Домены .ru, .su, .рф напрямую");bypassRu.setTextColor(INK);bypassRu.setChecked(prefs.getBoolean(PacServer.BYPASS_RU,false));bypassCard.addView(bypassRu);
         bypassRu.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(PacServer.BYPASS_RU,on).apply();toast("Обновите PAC на клиентском устройстве");});
@@ -330,7 +337,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Диагностика").setMessage("Ядро: "+ProxyService.activeEngine+" · ARM64\nVLESS: Xray 26.11.9 / HY2: sing-box 1.12.12\n\n"+(ProxyService.logs().isEmpty()?"Записей пока нет.":ProxyService.logs())).setNeutralButton("Скопировать",(d,w)->{ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Диагностика прокси",ProxyService.logs());if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Журнал скопирован");}).setPositiveButton("Закрыть",null).show());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.4  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.5  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void chooseVpnApps(Runnable changed){
@@ -344,7 +351,7 @@ public class MainActivity extends Activity {
         ArrayList<String> packages=new ArrayList<>(available.keySet());packages.sort((a,b)->available.get(a).compareToIgnoreCase(available.get(b)));
         String[] labels=new String[packages.size()];boolean[] checked=new boolean[packages.size()];
         for(int i=0;i<packages.size();i++){labels[i]=available.get(packages.get(i));checked[i]=selected.contains(packages.get(i));}
-        new AlertDialog.Builder(this).setTitle("Приложения вне VPN").setMultiChoiceItems(labels,checked,(d,i,on)->{if(on)selected.add(packages.get(i));else selected.remove(packages.get(i));})
+        new AlertDialog.Builder(this).setTitle(prefs.getBoolean("vpn_apps_only",false)?"Приложения через VPN":"Приложения вне VPN").setMultiChoiceItems(labels,checked,(d,i,on)->{if(on)selected.add(packages.get(i));else selected.remove(packages.get(i));})
             .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->{prefs.edit().putStringSet("vpn_app_exclusions",selected).apply();changed.run();toast("Переподключите личный VPN");}).show();
     }
     private void togglePhoneVpn(){
