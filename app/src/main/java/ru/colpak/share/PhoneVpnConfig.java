@@ -13,6 +13,9 @@ public final class PhoneVpnConfig {
         return build(port,authenticate,user,password,compatible,!compatible);
     }
     public static JSONObject build(int port,boolean authenticate,String user,String password,boolean compatible,boolean allowUdp443)throws Exception {
+        return build(port,authenticate,user,password,compatible,allowUdp443,Collections.emptyList());
+    }
+    public static JSONObject build(int port,boolean authenticate,String user,String password,boolean compatible,boolean allowUdp443,List<String> directDomains)throws Exception {
         if(port<1024 || port>65535)throw new IllegalArgumentException("Некорректный порт локального SOCKS5");
         JSONObject socks=new JSONObject().put("type","socks").put("tag","shared-proxy").put("server","127.0.0.1").put("server_port",port).put("version","5");
         if(authenticate){if(user.isEmpty() || password.isEmpty())throw new IllegalArgumentException("Не заданы данные SOCKS5");socks.put("username",user).put("password",password);}
@@ -32,6 +35,17 @@ public final class PhoneVpnConfig {
         }
         if(!allowUdp443){
             rules.put(new JSONObject().put("network","udp").put("port",443).put("action","reject").put("no_drop",true));
+        }
+        if(!directDomains.isEmpty()){
+            JSONArray exact=new JSONArray(),suffix=new JSONArray();
+            for(String domain:directDomains){exact.put(domain);suffix.put("."+domain);}
+            config.getJSONArray("outbounds").put(new JSONObject().put("type","direct").put("tag","root-direct"));
+            // Only forwarded hotspot sources, not the handset's own tunnel addresses.
+            rules.put(new JSONObject().put("action","sniff").put("timeout","300ms"));
+            JSONArray match=new JSONArray()
+                .put(new JSONObject().put("source_ip_cidr",new JSONArray().put("172.19.0.2/32").put("fdfe:dcba:9876::2/128")).put("invert",true))
+                .put(new JSONObject().put("domain",exact).put("domain_suffix",suffix));
+            rules.put(new JSONObject().put("type","logical").put("mode","and").put("rules",match).put("action","route").put("outbound","root-direct"));
         }
         if(rules.length()>0)config.getJSONObject("route").put("rules",rules);
         return config;

@@ -152,6 +152,10 @@ public class ProxyService extends Service {
         status="Запуск прокси…";
         worker.execute(()->startCore(token));
     }
+    private static void enableNodeSniff(JSONObject config)throws JSONException{
+        config.getJSONArray("inbounds").getJSONObject(0).put("sniffing",new JSONObject().put("enabled",true)
+            .put("destOverride",new JSONArray().put("http").put("tls").put("quic")).put("routeOnly",false));
+    }
     private void startCore(int token) {
         Process process=null;
         try {
@@ -184,6 +188,7 @@ public class ProxyService extends Service {
                 bridgeSecret=java.util.UUID.randomUUID().toString();
                 JSONObject vless=tcpVless?profile:udpProfile;
                 JSONObject bridgeConfig=ProxyRoutes.bridge(vless,bridgePort,bridgeSecret);
+                if(Edition.ROOT)enableNodeSniff(bridgeConfig);
                 if(token!=generation || destroyed){starting=false;return;}
                 Process bridge=launchSplitBridge(bridgeConfig,token);
                 if(!awaitSocks(bridge,bridgePort,true,ProxyRoutes.BRIDGE_USER,bridgeSecret,token)){
@@ -194,6 +199,7 @@ public class ProxyService extends Service {
             log("Ядро: "+activeEngine);
             log("TCP: "+profile.getString("name")+" · UDP: "+(udpProfile==null?profile.getString("name"):udpProfile.getString("name")));
             JSONObject config=ProxyRoutes.build(profile,udpProfile,port,user,password,authenticate,bridgePort,bridgeSecret);
+            if(Edition.ROOT && useXray)enableNodeSniff(config);
             File file=new File(getFilesDir(),"active.json");
             try(FileOutputStream out=openFileOutput("active.json",MODE_PRIVATE)) { out.write(config.toString().getBytes(StandardCharsets.UTF_8)); }
             File binary=new File(getApplicationInfo().nativeLibraryDir,useXray?"libxray.so":"libsingbox.so");

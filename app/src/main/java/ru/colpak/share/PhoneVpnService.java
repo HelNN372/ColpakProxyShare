@@ -121,6 +121,10 @@ public class PhoneVpnService extends VpnService {
             Builder builder=new Builder().setSession("Колпак VPN + раздача").setMtu(compatible?PhoneVpnConfig.COMPAT_MTU:1500).setBlocking(false)
                 .addAddress("172.19.0.2",30).addAddress("fdfe:dcba:9876::2",126).addDnsServer("9.9.9.9")
                 .addDisallowedApplication(getPackageName());
+            for(String pkg:preferences.getStringSet("vpn_app_exclusions",java.util.Collections.emptySet())){
+                if(pkg.equals(getPackageName()))continue;
+                try{builder.addDisallowedApplication(pkg);ProxyService.diagnostic("Приложение вне VPN: "+pkg);}catch(android.content.pm.PackageManager.NameNotFoundException e){ProxyService.diagnostic("Приложение не найдено: "+pkg);}
+            }
             if(Build.VERSION.SDK_INT>=33){
                 builder.addRoute("0.0.0.0",0);for(String cidr:PhoneVpnConfig.LAN4)builder.excludeRoute(prefix(cidr));
                 builder.addRoute("::",0);for(String cidr:PhoneVpnConfig.LAN6)builder.excludeRoute(prefix(cidr));
@@ -132,7 +136,13 @@ public class PhoneVpnService extends VpnService {
             synchronized(current){current.tunnel=device;}
             if(current.cancelled)return;
             String name="colpak.vpn."+UUID.randomUUID();listener=new LocalServerSocket(name);
-            String config=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443).toString();
+            java.util.List<String> domains=java.util.Collections.emptyList();
+            if(Edition.ROOT && preferences.getBoolean("root_direct_ru",true)){
+                String list=PacServer.normalizeDomains("ru,su,xn--p1ai,"+preferences.getString(PacServer.BYPASS_CUSTOM,""));
+                domains=java.util.Arrays.asList(list.split(","));
+                ProxyService.diagnostic("Root: прямые домены для клиентов: "+list);
+            }
+            String config=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains).toString();
             try(FileOutputStream output=openFileOutput(configName,MODE_PRIVATE)){output.write(config.getBytes(StandardCharsets.UTF_8));}
             File binary=new File(getApplicationInfo().nativeLibraryDir,"libsingbox.so");
             ProcessBuilder processBuilder=new ProcessBuilder(binary.getAbsolutePath(),"run","-c",new File(getFilesDir(),configName).getAbsolutePath()).directory(getFilesDir()).redirectErrorStream(true);

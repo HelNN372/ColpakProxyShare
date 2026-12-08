@@ -237,13 +237,28 @@ public class MainActivity extends Activity {
         CheckBox show=new CheckBox(this);show.setText("Показать пароль");show.setTextColor(MUTED);credentials.addView(show);show.setOnCheckedChangeListener((b,on)->{password.setInputType(InputType.TYPE_CLASS_TEXT|(on?InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:InputType.TYPE_TEXT_VARIATION_PASSWORD));password.setSelection(password.length());});
         requireAuth.setOnCheckedChangeListener((v,on)->{save();render();});
         explain(authCard,"О доступе без пароля","Без авторизации прокси доступен устройствам вашей локальной сети. Защитите саму Wi-Fi-сеть паролем. Для изменения параметров остановите прокси; порты должны быть разными, от 1024 до 65535.");
+        LinearLayout appsCard=card(pages.get(3),"","VPN · исключения приложений");
+        TextView appCount=text("",13,MUTED);appsCard.addView(appCount);
+        Runnable updateAppCount=()->appCount.setText("Исключено: "+prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()).size());
+        updateAppCount.run();
+        Button pickApps=button("Выбрать приложения",false);addButton(appsCard,pickApps);pickApps.setOnClickListener(v->chooseVpnApps(updateAppCount));
+        Button manualApp=button("Добавить имя пакета",false);addButton(appsCard,manualApp);manualApp.setOnClickListener(v->{
+            EditText input=new EditText(this);input.setSingleLine(true);input.setHint("com.example.app");
+            new AlertDialog.Builder(this).setTitle("Пакет приложения").setView(input).setNegativeButton("Отмена",null).setPositiveButton("Добавить",(d,w)->{
+                String pkg=input.getText().toString().trim();
+                if(!pkg.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")){toast("Неверное имя пакета");return;}
+                Set<String> selected=new HashSet<>(prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()));selected.add(pkg);
+                prefs.edit().putStringSet("vpn_app_exclusions",selected).apply();updateAppCount.run();toast("Переподключите личный VPN");
+            }).show();
+        });
+        explain(appsCard,"Как работают исключения","Приложения этого телефона используют обычный интернет. Не влияет на приложения других устройств, подключённых к раздаче. После изменения перезапустите личный VPN и Root-раздачу.");
         LinearLayout bypassCard=card(pages.get(3),"","PAC · исключения прокси");
         Switch bypassRu=new Switch(this);bypassRu.setText("Домены .ru, .su, .рф напрямую");bypassRu.setTextColor(INK);bypassRu.setChecked(prefs.getBoolean(PacServer.BYPASS_RU,false));bypassCard.addView(bypassRu);
         bypassRu.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(PacServer.BYPASS_RU,on).apply();toast("Обновите PAC на клиентском устройстве");});
         EditText customBypass=field(bypassCard,"Другие домены через запятую",prefs.getString(PacServer.BYPASS_CUSTOM,""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         Button bypassSave=button("Сохранить исключения",false);addButton(bypassCard,bypassSave);
         bypassSave.setOnClickListener(v->{try{String rules=PacServer.normalizeDomains(customBypass.getText().toString());if(!rules.isEmpty() && rules.split(",").length>97)throw new IllegalArgumentException("Максимум 97 своих исключений");prefs.edit().putString(PacServer.BYPASS_CUSTOM,rules).apply();customBypass.setText(rules);toast("Исключения сохранены. Обновите PAC на клиенте.");}catch(Exception e){toast(e.getMessage());}});
-        explain(bypassCard,"Как работают исключения","Только для клиентов с автоматической конфигурацией PAC: выбранные домены и их поддомены идут напрямую, все остальные через прокси. Нужна системная точка доступа с интернетом; в локальной сети без интернета исключения могут не открываться. Личный VPN, ручной прокси и MTProto не меняются.");
+        explain(bypassCard,"Как работают исключения","Только для клиентов с автоматической конфигурацией PAC: выбранные домены и их поддомены идут напрямую, все остальные через прокси. Нужна системная точка доступа с интернетом; в локальной сети без интернета исключения могут не открываться. В ROOT Edition отдельный переключатель применяет эти домены и к прозрачной раздаче. Ручной прокси и MTProto не меняются.");
         LinearLayout ddnsCard=card(pages.get(3),"","Cloudflare DDNS · постоянный PAC");
         Switch ddnsEnabled=new Switch(this);ddnsEnabled.setText("Обновлять DNS автоматически");ddnsEnabled.setTextColor(INK);ddnsEnabled.setChecked(prefs.getBoolean(CloudflareDdns.ENABLED,false));ddnsCard.addView(ddnsEnabled);
         EditText domain=field(ddnsCard,"Поддомен",prefs.getString(CloudflareDdns.DOMAIN,""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
@@ -281,9 +296,11 @@ public class MainActivity extends Activity {
         explain(shCard,"Экспериментальный режим","Нужен запущенный Shizuku и разрешение. Управление раздачей зависит от Android и прошивки. При ошибке используйте системные настройки Wi-Fi. Фиксированный IP не обещается; PAC/DDNS работают независимо.");
         if(Edition.ROOT){
         LinearLayout rootCard=card(pages.get(3),"","Root · прозрачная раздача (эксперимент)");
+        Switch rootDirect=new Switch(this);rootDirect.setText(".ru, .su, .рф и свои домены напрямую");rootDirect.setTextColor(INK);rootDirect.setChecked(prefs.getBoolean("root_direct_ru",true));rootCard.addView(rootDirect);
+        rootDirect.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("root_direct_ru",on).apply();toast("Переподключите личный VPN и Root-раздачу");});
         rootShareInfo=text(RootShare.status,13,MUTED);rootCard.addView(rootShareInfo);
         Button rootStart=button("Включить Root-раздачу",false),rootStop=button("Остановить",false);pair(rootCard,rootStart,rootStop);
-        rootStart.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Экспериментальная Root-раздача").setMessage("Требуются активный личный VPN и системная точка доступа. Для клиентов будут добавлены временные маршруты в TUN и разрешения IPv4 FORWARD. Аппаратный/BPF offload может обходить их; это не kill switch. Исключения PAC здесь не применяются. Проверьте IP клиента.").setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,w)->{RootShare.start();render();}).show());
+        rootStart.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Экспериментальная Root-раздача").setMessage("Требуются активный личный VPN и системная точка доступа. Для клиентов будут добавлены временные маршруты в TUN и разрешения IPv4 FORWARD. Аппаратный/BPF offload может обходить их; это не kill switch. Правила Root применяются при распознавании домена; остальные соединения идут через VPN. Проверьте IP клиента.").setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,w)->{RootShare.start();render();}).show());
         rootStop.setOnClickListener(v->{RootShare.stop();render();});
         explain(rootCard,"Как работает Root","KernelSU должен разрешить этому приложению команду su. Режим не меняет DHCP, не отключает SELinux и не сбрасывает сетевые правила. При штатной остановке VPN собственные правила удаляются. При ошибке пользуйтесь PAC.");
         }
@@ -313,8 +330,22 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Диагностика").setMessage("Ядро: "+ProxyService.activeEngine+" · ARM64\nVLESS: Xray 26.11.9 / HY2: sing-box 1.12.12\n\n"+(ProxyService.logs().isEmpty()?"Записей пока нет.":ProxyService.logs())).setNeutralButton("Скопировать",(d,w)->{ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Диагностика прокси",ProxyService.logs());if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Журнал скопирован");}).setPositiveButton("Закрыть",null).show());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.2  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.3  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
+    }
+    private void chooseVpnApps(Runnable changed){
+        java.util.TreeMap<String,String> available=new java.util.TreeMap<>();
+        Intent intent=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for(android.content.pm.ResolveInfo app:getPackageManager().queryIntentActivities(intent,0)){
+            String pkg=app.activityInfo.packageName;if(!pkg.equals(getPackageName()))available.put(pkg,app.loadLabel(getPackageManager())+" · "+pkg);
+        }
+        Set<String> selected=new HashSet<>(prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()));
+        for(String pkg:selected)if(!available.containsKey(pkg))available.put(pkg,pkg);
+        ArrayList<String> packages=new ArrayList<>(available.keySet());packages.sort((a,b)->available.get(a).compareToIgnoreCase(available.get(b)));
+        String[] labels=new String[packages.size()];boolean[] checked=new boolean[packages.size()];
+        for(int i=0;i<packages.size();i++){labels[i]=available.get(packages.get(i));checked[i]=selected.contains(packages.get(i));}
+        new AlertDialog.Builder(this).setTitle("Приложения вне VPN").setMultiChoiceItems(labels,checked,(d,i,on)->{if(on)selected.add(packages.get(i));else selected.remove(packages.get(i));})
+            .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->{prefs.edit().putStringSet("vpn_app_exclusions",selected).apply();changed.run();toast("Переподключите личный VPN");}).show();
     }
     private void togglePhoneVpn(){
         if(PhoneVpnService.stopping){render();return;}
