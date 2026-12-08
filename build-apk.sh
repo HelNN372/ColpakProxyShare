@@ -5,6 +5,9 @@ cd "$APP_ROOT"
 EDITION="${1:-standard}"
 case "$EDITION" in standard) ;; root) ;; *) echo "Expected standard or root" >&2; exit 2;; esac
 export EDITION
+COLPAK_KEYSTORE="${COLPAK_KEYSTORE:-$APP_ROOT/signing/colpak.p12}"
+export COLPAK_KEYSTORE_PASSWORD="${COLPAK_KEYSTORE_PASSWORD:?Set the permanent signing password}"
+[[ -f "$COLPAK_KEYSTORE" ]] || { echo "Permanent signing keystore missing" >&2; exit 1; }
 rm -rf build/generated build/classes build/dex build/stage
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$SDK_ROOT" ]]; then echo 'Set ANDROID_HOME to an SDK with platforms;android-35 and build-tools;35.0.0' >&2; exit 1; fi
@@ -30,7 +33,7 @@ label='Колпак · Раздача ROOT' if root else 'Колпак · Раз
 manifest=manifest.replace('${applicationId}',package).replace('${editionLabel}',label)
 Path('build/AndroidManifest.xml').write_text(manifest.replace('<manifest ', '<manifest package="'+package+'" ', 1))
 PY
-"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --custom-package ru.colpak.share --version-code 29 --version-name 2.0.6 build/resources.zip
+"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --custom-package ru.colpak.share --version-code 30 --version-name 2.0.7 build/resources.zip
 mkdir -p build/shizuku
 for module in api provider aidl shared; do
     curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/dev/rikka/shizuku/$module/13.1.5/$module-13.1.5.aar" -o "build/shizuku/$module.aar"
@@ -45,9 +48,10 @@ cp build/dex/classes.dex build/stage/
 cp app/src/main/jniLibs/arm64-v8a/*.so build/stage/lib/arm64-v8a/
 (cd build/stage && zip -q -r ../unsigned.apk classes.dex lib)
 "$BT/zipalign" -P 16 -f 4 build/unsigned.apk build/aligned.apk
-if [[ ! -f signing/colpak.p12 ]]; then
-    "${JAVA_BIN}keytool" -genkeypair -keystore signing/colpak.p12 -storetype PKCS12 -alias colpak -storepass local-colpak-build -keypass local-colpak-build -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Colpak Proxy Share Local Build'
+if [[ ! -f "$COLPAK_KEYSTORE" ]]; then
+    echo "Permanent signing keystore missing: $COLPAK_KEYSTORE" >&2
+    exit 1
 fi
-"$BT/apksigner" sign --ks signing/colpak.p12 --ks-key-alias colpak --ks-pass pass:local-colpak-build --key-pass pass:local-colpak-build --out build/ColpakProxyShare-$EDITION.apk build/aligned.apk
-"$BT/apksigner" verify --verbose build/ColpakProxyShare-$EDITION.apk
+"$BT/apksigner" sign --ks "$COLPAK_KEYSTORE" --ks-key-alias colpak --ks-pass env:COLPAK_KEYSTORE_PASSWORD --key-pass env:COLPAK_KEYSTORE_PASSWORD --out build/ColpakProxyShare-$EDITION.apk build/aligned.apk
+"$BT/apksigner" verify --verbose --print-certs build/ColpakProxyShare-$EDITION.apk
 echo "APK: $APP_ROOT/build/ColpakProxyShare-$EDITION.apk"

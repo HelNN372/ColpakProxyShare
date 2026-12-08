@@ -356,7 +356,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.6  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.7  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void showJournal(){
