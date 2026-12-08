@@ -358,7 +358,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.9  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.10  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void showJournal(){
@@ -368,31 +368,63 @@ public class MainActivity extends Activity {
         EditText search=field(panel,"Поиск по домену, IP или тексту","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setHint("telegram, 10.225..., broken pipe");
         Switch live=new Switch(this);live.setText("Автообновление");live.setTextColor(INK);live.setChecked(true);panel.addView(live);
-        TextView count=text("",12,MUTED);panel.addView(count);
-        ScrollView scroll=new ScrollView(this);TextView output=text("",12,INK);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);scroll.addView(output);panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(Math.max(150,Math.min(300,getResources().getConfiguration().screenHeightDp-380)))));
-        final String[] shown={""};
-        Runnable update=()->{
-            String value=ProxyService.filteredLogs(filter.getSelectedItemPosition(),search.getText().toString());
-            if(!value.equals(shown[0])||output.length()==0){
-                boolean bottom=scroll.getScrollY()+scroll.getHeight()>=output.getHeight()-dp(24);
-                shown[0]=value;output.setText(value.isEmpty()?"Нет записей по фильтру":value);
-                if(bottom)scroll.post(()->scroll.scrollTo(0,output.getHeight()));
+        TextView count=text("Загрузка журнала…",12,MUTED);panel.addView(count);
+        ListView list=new ListView(this);list.setDivider(null);list.setCacheColorHint(Color.TRANSPARENT);
+        ArrayAdapter<String> rows=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,new ArrayList<>()){
+            @Override public View getView(int position,View convert,ViewGroup parent){
+                TextView v=convert instanceof TextView?(TextView)convert:text("",12,INK);
+                v.setTypeface(Typeface.MONOSPACE);v.setTextSize(12);v.setText(getItem(position));v.setPadding(dp(2),dp(3),dp(2),dp(3));
+                v.setLayoutParams(new AbsListView.LayoutParams(-1,-2));return v;
             }
-            count.setText("Строк: "+(value.isEmpty()?0:value.split("\\n").length)+" · до 24 ч / 5000 записей");
         };
-        Button refresh=button("Обновить",false), copy=button("Копировать",false);pair(panel,refresh,copy);
-        refresh.setOnClickListener(v->update.run());copy.setOnClickListener(v->{
-            ClipData clip=ClipData.newPlainText("Журнал Колпак",shown[0]);
-            if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}
-            ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);toast("Отфильтрованный журнал скопирован");
-        });
-        Button clear=button("Очистить…",false);addButton(panel,clear);clear.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Очистка журнала").setItems(new String[]{"Старше 15 минут","Старше часа","Все записи"},(d,i)->{if(i==2)ProxyService.clearLogs();else ProxyService.clearOldLogs(i==0?900000L:3600000L);update.run();}).setNegativeButton("Отмена",null).show());
-        filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int i,long id){update.run();}public void onNothingSelected(AdapterView<?> p){}});
-        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){update.run();}public void afterTextChanged(android.text.Editable e){}});
+        list.setAdapter(rows);panel.addView(list,new LinearLayout.LayoutParams(-1,dp(Math.max(150,Math.min(300,getResources().getConfiguration().screenHeightDp-380)))));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Журнал · "+ProxyService.activeEngine).setView(panel).setPositiveButton("Закрыть",null).create();
         journalDialog=dialog;
-        Runnable poll=new Runnable(){public void run(){if(!dialog.isShowing())return;if(live.isChecked())update.run();handler.postDelayed(this,1000);}};
-        dialog.setOnDismissListener(d->{handler.removeCallbacks(poll);if(journalDialog==dialog)journalDialog=null;});dialog.show();update.run();handler.postDelayed(poll,1000);
+        java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+        final boolean[] closed={false},busy={false},queued={false};
+        final long[] request={0},lastRevision={-1};
+        final List<String>[] shown=new List[]{Collections.emptyList()};
+        final Runnable[] launch=new Runnable[1];
+        launch[0]=()->{
+            if(closed[0]||!dialog.isShowing())return;
+            if(busy[0]){queued[0]=true;return;}
+            busy[0]=true;queued[0]=false;
+            long seq=request[0];int f=filter.getSelectedItemPosition();String q=search.getText().toString();
+            worker.execute(()->{
+                LogJournal.Preview result=ProxyService.journalPreview(f,q);
+                handler.post(()->{
+                    busy[0]=false;
+                    if(closed[0]||!dialog.isShowing())return;
+                    if(seq==request[0]){
+                        boolean bottom=rows.getCount()==0||list.getLastVisiblePosition()>=rows.getCount()-1;
+                        int first=list.getFirstVisiblePosition(),top=list.getChildCount()==0?0:list.getChildAt(0).getTop();
+                        if(!result.lines.equals(shown[0])){
+                            String anchor=first>=0&&first<shown[0].size()?shown[0].get(first):null;
+                            shown[0]=result.lines;rows.setNotifyOnChange(false);rows.clear();rows.addAll(result.lines);rows.notifyDataSetChanged();
+                            if(bottom&&rows.getCount()>0)list.setSelection(rows.getCount()-1);
+                            else if(anchor!=null){int pos=result.lines.indexOf(anchor);if(pos>=0)list.setSelectionFromTop(pos,top);}
+                        }
+                        lastRevision[0]=result.revision;
+                        count.setText("Показано: "+result.lines.size()+" из "+result.total+" · последние записи");
+                    }
+                    if(queued[0]||seq!=request[0])launch[0].run();
+                });
+            });
+        };
+        Runnable changed=()->{request[0]++;launch[0].run();};
+        Button refresh=button("Обновить",false),copy=button("Копировать показанное",false);pair(panel,refresh,copy);
+        refresh.setOnClickListener(v->changed.run());copy.setOnClickListener(v->{
+            ClipData clip=ClipData.newPlainText("Журнал Колпак",String.join("\n",shown[0]));
+            if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}
+            ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);toast("Показанные записи скопированы");
+        });
+        Button clear=button("Очистить…",false);addButton(panel,clear);clear.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Очистка журнала").setItems(new String[]{"Старше 15 минут","Старше часа","Все записи"},(d,i)->{if(i==2)ProxyService.clearLogs();else ProxyService.clearOldLogs(i==0?900000L:3600000L);changed.run();}).setNegativeButton("Отмена",null).show());
+        filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int i,long id){changed.run();}public void onNothingSelected(AdapterView<?> p){}});
+        Runnable searchUpdate=()->changed.run();
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){handler.removeCallbacks(searchUpdate);handler.postDelayed(searchUpdate,300);}public void afterTextChanged(android.text.Editable e){}});
+        Runnable poll=new Runnable(){public void run(){if(closed[0]||!dialog.isShowing())return;if(live.isChecked()&&(dialog.getWindow()!=null&&dialog.getWindow().getDecorView().hasWindowFocus())&&!busy[0]&&lastRevision[0]!=ProxyService.journalRevision())launch[0].run();handler.postDelayed(this,2000);}};
+        dialog.setOnDismissListener(d->{closed[0]=true;handler.removeCallbacks(poll);handler.removeCallbacks(searchUpdate);worker.shutdownNow();if(journalDialog==dialog)journalDialog=null;});
+        dialog.show();changed.run();handler.postDelayed(poll,2000);
     }
     private void chooseRussianApps(RadioGroup modes,int exclusionId,Runnable changed){
         java.util.TreeMap<String,String> matched=new java.util.TreeMap<>();

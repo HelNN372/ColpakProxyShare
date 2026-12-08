@@ -73,6 +73,8 @@ public class ProxyService extends Service {
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifiLock;
     public static synchronized String logs() { return journal.snapshot(0,""); }
+    public static LogJournal.Preview journalPreview(int filter,String query){return journal.preview(filter,query);}
+    public static long journalRevision(){return journal.revision();}
     public static String filteredLogs(int filter,String query){return journal.snapshot(filter,query);}
     public static void clearLogs(){journal.clear();}
     public static void clearOldLogs(long age){journal.clearOlder(age);}

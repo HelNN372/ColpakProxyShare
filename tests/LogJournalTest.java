@@ -14,10 +14,15 @@ public final class LogJournalTest {
         check(j.snapshot(10,"").contains("endpoint not connected"));
         check(j.snapshot(2,"").contains("timeout"));
         check(j.snapshot(6,"").contains("DNS"));
-        j.clear();check(j.snapshot(0,"").isEmpty());
+        check(j.preview(5,"YANDEX").total==1);
+        long rev=j.revision();j.clear();check(j.revision()>rev);check(j.snapshot(0,"").isEmpty());
         for(int i=0;i<5100;i++)j.add("line "+i);
         check(j.snapshot(0,"").split("\\n").length==5000);
-        check(!j.snapshot(0,"").startsWith("line 0\n"));
+        LogJournal.Preview v=j.preview(0,"");
+        check(v.total==5000);check(v.lines.size()==250);
+        check(v.lines.get(0).equals("line 4850"));check(v.lines.get(249).equals("line 5099"));
+        check(j.preview(0,"line 100").total>0);
+        j.clear();check(j.preview(0,"").lines.isEmpty());
         System.out.println("LogJournalTest passed");
     }
 }

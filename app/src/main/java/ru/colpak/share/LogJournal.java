@@ -15,14 +15,14 @@ final class LogJournal {
         long now=System.currentTimeMillis();
         for(String part:line.split("\\r?\\n")){
             if(part.length()>16000)part=part.substring(0,16000);
-            entries.addLast(new Entry(now,part));chars+=part.length()+1;
+            entries.addLast(new Entry(now,part));chars+=part.length()+1;revision++;
         }
         prune(now-DAY);
         while(entries.size()>5000||chars>500000)removeFirst();
     }
-    private void removeFirst(){chars-=entries.removeFirst().line.length()+1;}
+    private void removeFirst(){chars-=entries.removeFirst().line.length()+1;revision++;}
     private void prune(long cutoff){while(!entries.isEmpty()&&entries.peekFirst().time<cutoff)removeFirst();}
-    synchronized void clear(){entries.clear();chars=0;}
+    synchronized void clear(){entries.clear();chars=0;revision++;}
     synchronized void clearOlder(long age){prune(System.currentTimeMillis()-age);}
     synchronized String snapshot(int filter,String query){
         prune(System.currentTimeMillis()-DAY);
@@ -33,6 +33,29 @@ final class LogJournal {
             if(l.contains(needle)&&matches(l,filter))out.append(e.line).append('\n');
         }
         return out.toString();
+    }
+    static final class Preview {
+        final List<String> lines; final int total; final long revision;
+        Preview(List<String> lines,int total,long revision){this.lines=lines;this.total=total;this.revision=revision;}
+    }
+    private long revision;
+    synchronized long revision(){return revision;}
+    Preview preview(int filter,String query){
+        Entry[] copy;long rev;
+        synchronized(this){prune(System.currentTimeMillis()-DAY);copy=entries.toArray(new Entry[0]);rev=revision;}
+        String needle=query.toLowerCase(Locale.ROOT).trim();
+        ArrayList<String> latest=new ArrayList<>();int total=0,chars=0;
+        for(int i=copy.length-1;i>=0;i--){
+            String line=copy[i].line,lower=line.toLowerCase(Locale.ROOT);
+            if(!lower.contains(needle)||!matches(lower,filter))continue;
+            total++;
+            if(latest.size()>=250||chars>=48000)continue;
+            int room=48000-chars;
+            if(line.length()>room)line=line.substring(0,Math.max(0,room-1))+"…";
+            latest.add(line);chars+=line.length()+1;
+        }
+        Collections.reverse(latest);
+        return new Preview(latest,total,rev);
     }
     static boolean matches(String l,int f){
         boolean err=l.contains("error")||l.contains("fatal")||l.contains("failed")||l.contains("ошиб")||l.contains("broken pipe")||l.contains("endpoint not connected")||l.contains("permission denied")||l.contains("не удалось");
