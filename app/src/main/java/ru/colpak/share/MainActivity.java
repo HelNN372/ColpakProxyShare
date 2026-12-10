@@ -250,8 +250,8 @@ public class MainActivity extends Activity {
         requireAuth.setOnCheckedChangeListener((v,on)->{save();render();});
         explain(authCard,"О доступе без пароля","Без авторизации прокси доступен устройствам вашей локальной сети. Защитите саму Wi-Fi-сеть паролем. Для изменения параметров остановите прокси; порты должны быть разными, от 1024 до 65535.");
         LinearLayout appsCard=card(pages.get(3),"","VPN · маршрутизация приложений");
-        TextView appCount=text("",13,MUTED);appsCard.addView(appCount);
-        Runnable updateAppCount=()->appCount.setText((prefs.getBoolean("vpn_apps_only",false)?"Только через VPN: ":"Мимо VPN: ")+prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()).size());
+        LinearLayout appRules=column();appsCard.addView(appRules);
+        Runnable updateAppCount=()->renderRuleRows(appRules,true);
         updateAppCount.run();
         RadioGroup modes=new RadioGroup(this);modes.setOrientation(RadioGroup.VERTICAL);
         RadioButton exclusion=new RadioButton(this),inclusion=new RadioButton(this);
@@ -263,22 +263,17 @@ public class MainActivity extends Activity {
         Button pickApps=button("Выбрать приложения",false);addButton(appsCard,pickApps);pickApps.setOnClickListener(v->chooseVpnApps(updateAppCount));
         Button russianApps=button("Российские приложения — мимо VPN",false);addButton(appsCard,russianApps);
         russianApps.setOnClickListener(v->chooseRussianApps(modes,exclusion.getId(),updateAppCount));
-        Button manualApp=button("Добавить имя пакета",false);addButton(appsCard,manualApp);manualApp.setOnClickListener(v->{
-            EditText input=new EditText(this);input.setSingleLine(true);input.setHint("com.example.app");
-            new AlertDialog.Builder(this).setTitle("Пакет приложения").setView(input).setNegativeButton("Отмена",null).setPositiveButton("Добавить",(d,w)->{
-                String pkg=input.getText().toString().trim();
-                if(!pkg.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")){toast("Неверное имя пакета");return;}
-                Set<String> selected=new HashSet<>(prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()));selected.add(pkg);
-                prefs.edit().putStringSet("vpn_app_exclusions",selected).apply();updateAppCount.run();toast("Переподключите личный VPN");
-            }).show();
-        });
+        Button manualApp=button("＋ Добавить пакеты списком",true);addButton(appsCard,manualApp);
+        manualApp.setOnClickListener(v->editRules(true,updateAppCount));
         explain(appsCard,"Как работают исключения","В режиме обхода выбранные приложения используют обычный интернет. В режиме «Только выбранные» остальные приложения идут напрямую. Не влияет на приложения других устройств, подключённых к раздаче. После изменения перезапустите личный VPN и Root-раздачу.");
         LinearLayout bypassCard=card(pages.get(3),"","PAC · исключения прокси");
         Switch bypassRu=new Switch(this);bypassRu.setText("Домены .ru, .su, .рф напрямую");bypassRu.setTextColor(INK);bypassRu.setChecked(prefs.getBoolean(PacServer.BYPASS_RU,false));bypassCard.addView(bypassRu);
         bypassRu.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(PacServer.BYPASS_RU,on).apply();toast("Обновите PAC на клиентском устройстве");});
-        EditText customBypass=field(bypassCard,"Другие домены через запятую",prefs.getString(PacServer.BYPASS_CUSTOM,""),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        Button bypassSave=button("Сохранить исключения",false);addButton(bypassCard,bypassSave);
-        bypassSave.setOnClickListener(v->{try{String rules=PacServer.normalizeDomains(customBypass.getText().toString());if(!rules.isEmpty() && rules.split(",").length>97)throw new IllegalArgumentException("Максимум 97 своих исключений");prefs.edit().putString(PacServer.BYPASS_CUSTOM,rules).apply();customBypass.setText(rules);toast("Исключения сохранены. Обновите PAC на клиенте.");}catch(Exception e){toast(e.getMessage());}});
+        LinearLayout domainRules=column();bypassCard.addView(domainRules);
+        Runnable updateDomains=()->renderRuleRows(domainRules,false);
+        updateDomains.run();
+        Button bypassAdd=button("＋ Добавить домены списком",true);addButton(bypassCard,bypassAdd);
+        bypassAdd.setOnClickListener(v->editRules(false,updateDomains));
         explain(bypassCard,"Как работают исключения","Только для клиентов с автоматической конфигурацией PAC: выбранные домены и их поддомены идут напрямую, все остальные через прокси. Нужна системная точка доступа с интернетом; в локальной сети без интернета исключения могут не открываться. В ROOT Edition отдельный переключатель применяет эти домены и к прозрачной раздаче. Ручной прокси и MTProto не меняются.");
         LinearLayout ddnsCard=card(pages.get(3),"","Cloudflare DDNS · постоянный PAC");
         Switch ddnsEnabled=new Switch(this);ddnsEnabled.setText("Обновлять DNS автоматически");ddnsEnabled.setTextColor(INK);ddnsEnabled.setChecked(prefs.getBoolean(CloudflareDdns.ENABLED,false));ddnsCard.addView(ddnsEnabled);
@@ -457,6 +452,51 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean("vpn_apps_only",false).putStringSet("vpn_app_exclusions",selected).apply();
                 modes.check(exclusionId);changed.run();toast("Мимо VPN: "+selected.size()+". Переподключите VPN и ROOT-раздачу.");
             }).show();
+    }
+    private TreeSet<String> routingEntries(boolean apps){
+        TreeSet<String> entries=new TreeSet<>();
+        if(apps)entries.addAll(prefs.getStringSet("vpn_app_exclusions",Collections.emptySet()));
+        else for(String value:prefs.getString(PacServer.BYPASS_CUSTOM,"").split(","))if(!value.trim().isEmpty())entries.add(value.trim());
+        return entries;
+    }
+    private void saveRoutingEntries(boolean apps,Set<String> entries){
+        if(apps)prefs.edit().putStringSet("vpn_app_exclusions",new HashSet<>(entries)).apply();
+        else prefs.edit().putString(PacServer.BYPASS_CUSTOM,String.join(",",entries)).apply();
+        toast(apps?"Сохранено. Переподключите личный VPN":"Сохранено. Обновите PAC или переподключите Root-раздачу");
+    }
+    private void renderRuleRows(LinearLayout container,boolean apps){
+        container.removeAllViews();
+        TreeSet<String> entries=routingEntries(apps);
+        int tint=apps?0xff9ee5c5:0xffb9b0ff;
+        TextView header=text((apps?"ПАКЕТЫ":"ДОМЕНЫ")+"  /  "+entries.size(),12,tint);
+        header.setTypeface(Typeface.DEFAULT,Typeface.BOLD);container.addView(header);gap(container,8);
+        if(entries.isEmpty()){container.addView(text("Список пуст. Добавьте первое правило.",13,MUTED));return;}
+        for(String entry:entries){
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg=new GradientDrawable();bg.setColor(0xff252e34);bg.setCornerRadius(dp(12));row.setBackground(bg);
+            row.setPadding(dp(12),0,dp(4),0);
+            TextView label=text(entry,14,INK);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+            Button remove=new Button(this);remove.setText("×");remove.setTextSize(23);remove.setTextColor(tint);remove.setBackgroundColor(Color.TRANSPARENT);remove.setContentDescription("Удалить "+entry);
+            row.addView(remove,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            remove.setOnClickListener(v->{remove.setEnabled(false);Runnable finish=()->{TreeSet<String> next=routingEntries(apps);next.remove(entry);saveRoutingEntries(apps,next);renderRuleRows(container,apps);};if(android.animation.ValueAnimator.areAnimatorsEnabled())row.animate().alpha(0).translationX(dp(18)).setDuration(180).withEndAction(finish).start();else finish.run();});
+            container.addView(row,new LinearLayout.LayoutParams(-1,-2));gap(container,5);
+        }
+    }
+    private void editRules(boolean apps,Runnable changed){
+        LinearLayout panel=column();panel.setPadding(dp(20),dp(8),dp(20),dp(8));
+        panel.addView(text("По одному на строку, либо через запятую. Повторы будут объединены.",13,MUTED));
+        EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);input.setGravity(Gravity.TOP);input.setMinLines(4);input.setMaxLines(8);input.setHint(apps?"com.example.app\ncom.example.other":"example.org\nexample.net");panel.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(apps?"Добавление пакетов":"Добавление доменов").setView(panel).setNegativeButton("Отмена",null).setPositiveButton("Добавить",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                TreeSet<String> entries=routingEntries(apps);
+                String raw=input.getText().toString().trim();
+                if(raw.isEmpty())throw new IllegalArgumentException("Введите хотя бы одно правило");
+                if(apps){for(String entry:raw.split("[,;\\s]+")){if(!entry.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))throw new IllegalArgumentException("Неверный пакет: "+entry);entries.add(entry);}}
+                else{String normalized=PacServer.normalizeDomains(raw);if(normalized.isEmpty())throw new IllegalArgumentException("Введите корректный домен");entries.addAll(Arrays.asList(normalized.split(",")));if(entries.size()>97)throw new IllegalArgumentException("Максимум 97 своих исключений");}
+                saveRoutingEntries(apps,entries);changed.run();dialog.dismiss();
+            }catch(IllegalArgumentException e){input.setError(e.getMessage());}
+        }));dialog.show();
     }
     private void chooseVpnApps(Runnable changed){
         java.util.TreeMap<String,String> available=new java.util.TreeMap<>();
