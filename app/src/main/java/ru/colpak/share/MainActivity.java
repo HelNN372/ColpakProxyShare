@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
     private String ipSignature="";
     private boolean hotspotAfterPermission=false;
     private int ticks=0;
-    private final Runnable refresh=new Runnable(){ public void run(){ maybeStartPhoneVpn();render(); if(++ticks%3==0) refreshAddresses(); handler.postDelayed(this,1000); } };
+    private final Runnable refresh=new Runnable(){ public void run(){ maybeStartPhoneVpn();render(); if(++ticks%3==0) refreshAddresses(); if(Edition.ROOT && currentPage==1 && ticks%5==0 && RootShare.devices.active() && deviceRefreshUntil==0) RootShare.refreshDevices(); handler.postDelayed(this,1000); } };
 
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -356,7 +356,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.16  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.17  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         if(Edition.ROOT){pages.get(1).removeAllViews();LinearLayout dc=card(pages.get(1),"","Устройства точки доступа");deviceSummary=text("Включите ROOT-раздачу",13,MUTED);dc.addView(deviceSummary);Button reload=button("Обновить список",false);addButton(dc,reload);reload.setOnClickListener(v->refreshDevices());Button portalCopy=button("Скопировать адрес страницы клиента",false);addButton(dc,portalCopy);portalCopy.setOnClickListener(v->{if(ClientLimits.portal.isEmpty()){toast("Страница доступна при ROOT-раздаче");return;}((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Колпак",ClientLimits.portal));toast("Адрес скопирован");});Button addName=button("Задать имя по MAC",false);addButton(dc,addName);addName.setOnClickListener(v->editDeviceName(""));deviceRows=column();dc.addView(deviceRows);pageScroll.pullRefresh(()->currentPage==1,this::refreshDevices);explain(dc,"Как считается трафик","IPv4, пересылка между точкой доступа и VPN. Счётчики за текущий сеанс с момента обнаружения клиента. Аппаратный offload, IPv6 и ручной HTTP/SOCKS-прокси могут не учитываться. MAC может меняться, при переназначении IP счётчик относится к адресу, а не к MAC; Активность оценивается по трафику и ARP; STALE не означает отключение. Потяните список вниз для повторной проверки.");}
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
@@ -772,8 +772,65 @@ public class MainActivity extends Activity {
     private boolean validDeviceMac(String mac){return normalizedMac(mac).matches("[0-9a-f]{2}(:[0-9a-f]{2}){5}");}
     private String deviceName(String mac){return validDeviceMac(mac)?getSharedPreferences("device_names",MODE_PRIVATE).getString(normalizedMac(mac),""):"";}
     private void editDeviceName(String mac){LinearLayout panel=column();panel.setPadding(dp(20),dp(8),dp(20),dp(8));EditText address=field(panel,"MAC-адрес",validDeviceMac(mac)?normalizedMac(mac):"",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);address.setEnabled(!validDeviceMac(mac));EditText name=field(panel,"Имя устройства",deviceName(mac),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Имя устройства").setView(panel).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String key=normalizedMac(address.getText().toString()),value=name.getText().toString().trim();if(!validDeviceMac(key)){address.setError("Введите MAC вида AA:BB:CC:DD:EE:FF");return;}SharedPreferences.Editor editor=getSharedPreferences("device_names",MODE_PRIVATE).edit();if(value.isEmpty())editor.remove(key);else editor.putString(key,value);editor.apply();deviceSignature="";dialog.dismiss();renderDevices();}));dialog.show();}
-    private void editLimits(String mac){LinearLayout panel=column();panel.setPadding(dp(20),dp(8),dp(20),dp(8));EditText down=field(panel,"Загрузка, Мбит/с (0 — без лимита)",""+ClientLimits.down(mac),InputType.TYPE_CLASS_NUMBER);EditText up=field(panel,"Отдача, Мбит/с (0 — без лимита)",""+ClientLimits.up(mac),InputType.TYPE_CLASS_NUMBER);EditText quota=field(panel,"Лимит, МБ (0 — без лимита)",""+ClientLimits.quota(mac)/1048576,InputType.TYPE_CLASS_NUMBER);Switch month=new Switch(this);month.setText("Месячный лимит (иначе суточный)");month.setChecked(ClientLimits.monthly(mac));panel.addView(month);Switch block=new Switch(this);block.setText("Заблокировать интернет");block.setChecked(ClientLimits.blocked(mac));panel.addView(block);panel.addView(text("Уведомления владельцу при 80% и 100%. При исчерпании блокируется пересылаемый IPv4-трафик. IPv6 и offload могут обходить правила. Страница клиента: "+ClientLimits.portal,12,MUTED));ScrollView scroll=new ScrollView(this);scroll.addView(panel);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Ограничения · "+mac).setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int a=Integer.parseInt(down.getText().toString()),b=Integer.parseInt(up.getText().toString());long q=Long.parseLong(quota.getText().toString());if(a<0||a>1000||b<0||b>1000||q<0||q>1000000)throw new IllegalArgumentException();ClientLimits.save(mac,a,b,q*1048576L,month.isChecked(),block.isChecked());RootShare.refreshDevices();deviceSignature="";dialog.dismiss();renderDevices();}catch(Exception e){toast("Введите корректные числовые лимиты");}}));dialog.show();}
-    private void renderDevices(){if(deviceRows==null||currentPage!=1)return;DeviceStats stats=RootShare.devices;List<DeviceStats.Client> list=stats.snapshot();if(deviceRefreshUntil!=0&&(stats.revision()!=deviceRefreshRevision||SystemClock.elapsedRealtime()>=deviceRefreshUntil||!stats.active()))deviceRefreshUntil=0;int activeCount=0;for(DeviceStats.Client c:list)if(stats.active()&&c.recent())activeCount++;String header=deviceRefreshUntil!=0?"Обновление списка…":!stats.active()?"ROOT-раздача выключена · последний сеанс":!stats.ready()?"Ожидание счётчиков IPv4…":"Активные: "+activeCount+" · обнаружено: "+list.size();header+="\n"+ClientLimits.status+(ClientLimits.portal.isEmpty()?"":"\nСтраница клиента: "+ClientLimits.portal);deviceSummary.setText(header);StringBuilder key=new StringBuilder(header);for(DeviceStats.Client c:list)key.append(ClientLimits.valid(c.mac)?ClientLimits.usage(c.mac)+":"+ClientLimits.quota(c.mac)+":"+ClientLimits.blocked(c.mac)+":"+ClientLimits.up(c.mac)+":"+ClientLimits.down(c.mac):"").append(deviceName(c.mac)).append(c.ip).append(c.mac).append(c.state).append(c.up).append(c.down).append(stats.active()?c.upSpeed:0).append(stats.active()?c.downSpeed:0);if(key.toString().equals(deviceSignature))return;deviceSignature=key.toString();deviceRows.removeAllViews();list.sort((a,b)->Boolean.compare(stats.active()&&b.recent(),stats.active()&&a.recent()));boolean other=false;for(DeviceStats.Client c:list){boolean live=stats.active()&&c.recent();if(!live&&!other){deviceRows.addView(text("Не подтверждены / история",13,MUTED));other=true;}String alias=deviceName(c.mac);LinearLayout item=column();item.setPadding(0,dp(12),0,dp(12));View divider=new View(this);divider.setBackgroundColor(0xff344147);deviceRows.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));deviceRows.addView(item,new LinearLayout.LayoutParams(-1,-2));TextView deviceTitle=text(alias.isEmpty()?c.ip:alias,16,INK);deviceTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));item.addView(deviceTitle);TextView deviceState=text(live?"Активен":"Не подтверждён",12,live?ACCENT:MUTED);item.addView(deviceState);if(!alias.isEmpty())item.addView(text("IP: "+c.ip,12,MUTED));item.addView(text("MAC: "+c.mac+" · "+c.state,12,MUTED));if(validDeviceMac(c.mac)){Button rename=button("Изменить имя",false);rename.setOnClickListener(v->editDeviceName(c.mac));Button limits=button("Лимиты и блокировка",false);pair(item,rename,limits);limits.setOnClickListener(v->editLimits(c.mac));item.addView(text("Расход за период: "+deviceBytes(ClientLimits.usage(c.mac))+(ClientLimits.quota(c.mac)>0?" / "+deviceBytes(ClientLimits.quota(c.mac)):"")+(ClientLimits.blocked(c.mac)||ClientLimits.exhausted(c.mac)?" · ограничен":""),12,MUTED));}item.addView(text("↓ "+deviceBytes(c.down)+"   ↑ "+deviceBytes(c.up),15,INK));item.addView(text("↓ "+deviceBytes(stats.active()?c.downSpeed:0)+"/с   ↑ "+deviceBytes(stats.active()?c.upSpeed:0)+"/с",12,ACCENT));}if(list.isEmpty())deviceRows.addView(text("Пока нет обнаруженных клиентов",13,MUTED));}
+    private void speedPresets(LinearLayout panel,EditText down,EditText up){
+        LinearLayout row=new LinearLayout(this);
+        for(int value:new int[]{0,5,10,25,50}){Button b=button(value==0?"∞":String.valueOf(value),false);row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));b.setOnClickListener(v->{down.setText(String.valueOf(value));up.setText(String.valueOf(value));});}
+        panel.addView(text("Быстрый выбор для обеих скоростей, Мбит/с",12,MUTED));panel.addView(row);
+    }
+    private void quotaPresets(LinearLayout panel,EditText quota){
+        LinearLayout row=new LinearLayout(this);
+        for(int value:new int[]{0,1,5,10,30}){Button b=button(value==0?"∞":value+" ГБ",false);row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));b.setOnClickListener(v->quota.setText(String.valueOf(value*1024L)));}
+        panel.addView(row);
+    }
+    private void editLimits(String mac){LinearLayout panel=column();panel.setPadding(dp(20),dp(8),dp(20),dp(8));panel.addView(text("СКОРОСТЬ СОЕДИНЕНИЯ",12,ACCENT));EditText down=field(panel,"Загрузка, Мбит/с (0 — без лимита)",""+ClientLimits.down(mac),InputType.TYPE_CLASS_NUMBER);EditText up=field(panel,"Отдача, Мбит/с (0 — без лимита)",""+ClientLimits.up(mac),InputType.TYPE_CLASS_NUMBER);speedPresets(panel,down,up);gap(panel,12);panel.addView(text("ТРАФИК И ПЕРИОД",12,0xffb9b0ff));EditText quota=field(panel,"Лимит, МБ (0 — без лимита)",""+ClientLimits.quota(mac)/1048576,InputType.TYPE_CLASS_NUMBER);quotaPresets(panel,quota);Switch month=new Switch(this);month.setText("Период: месяц (выкл. — сутки)");month.setTextColor(INK);month.setChecked(ClientLimits.monthly(mac));panel.addView(month);Switch block=new Switch(this);block.setText("Заблокировать интернет");block.setTextColor(INK);block.setChecked(ClientLimits.blocked(mac));panel.addView(block);panel.addView(text("Уведомления владельцу при 80% и 100%. При исчерпании блокируется пересылаемый IPv4-трафик. IPv6 и offload могут обходить правила. Страница клиента: "+ClientLimits.portal,12,MUTED));ScrollView scroll=new ScrollView(this);scroll.addView(panel);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Ограничения · "+(deviceName(mac).isEmpty()?mac:deviceName(mac))).setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int a=Integer.parseInt(down.getText().toString()),b=Integer.parseInt(up.getText().toString());long q=Long.parseLong(quota.getText().toString());if(a<0||a>1000||b<0||b>1000||q<0||q>1000000)throw new IllegalArgumentException();ClientLimits.save(mac,a,b,q*1048576L,month.isChecked(),block.isChecked());RootShare.refreshDevices();deviceSignature="";dialog.dismiss();renderDevices();}catch(Exception e){toast("Введите корректные числовые лимиты");}}));dialog.show();}
+    private final LinkedHashMap<String,DeviceRow> stableDevices=new LinkedHashMap<>();
+    private TextView emptyDevices;
+    private static void setDeviceText(TextView view,String value){if(!value.contentEquals(view.getText()))view.setText(value);}
+    private final class DeviceRow {
+        final LinearLayout item=column();
+        final TextView title=text("",16,INK),state=text("",12,MUTED),address=text("",12,MUTED),traffic=text("",15,INK),speed=text("",13,ACCENT),usage=text("",12,MUTED);
+        final ProgressBar quotaBar=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
+        DeviceRow(DeviceStats.Client c){
+            item.setPadding(dp(14),dp(12),dp(14),dp(12));item.setBackground(shape(0xff252e34,14));
+            title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            LinearLayout top=new LinearLayout(MainActivity.this);top.setGravity(Gravity.CENTER_VERTICAL);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));top.addView(state);item.addView(top);
+            item.addView(address);gap(item,8);item.addView(traffic);item.addView(speed);
+            if(validDeviceMac(c.mac)){
+                gap(item,8);item.addView(usage);quotaBar.setMax(100);item.addView(quotaBar,new LinearLayout.LayoutParams(-1,dp(8)));
+                Button rename=button("Имя",false),limits=button("Лимиты",false);pair(item,rename,limits);
+                rename.setOnClickListener(v->editDeviceName(c.mac));limits.setOnClickListener(v->editLimits(c.mac));
+            }
+        }
+        void update(DeviceStats.Client c,boolean active){
+            String alias=deviceName(c.mac);boolean live=active&&c.recent();
+            setDeviceText(title,alias.isEmpty()?c.ip:alias);setDeviceText(state,live?"● Активен":"○ Не подтверждён");state.setTextColor(live?ACCENT:MUTED);
+            setDeviceText(address,(alias.isEmpty()?"":c.ip+" · ")+c.mac+" · "+c.state);
+            setDeviceText(traffic,"↓ "+deviceBytes(c.down)+"   ↑ "+deviceBytes(c.up));
+            setDeviceText(speed,"↓ "+deviceBytes(active?c.downSpeed:0)+"/с   ↑ "+deviceBytes(active?c.upSpeed:0)+"/с");
+            if(validDeviceMac(c.mac)){
+                long used=ClientLimits.usage(c.mac),limit=ClientLimits.quota(c.mac);
+                setDeviceText(usage,"Расход: "+deviceBytes(used)+(limit>0?" / "+deviceBytes(limit):" · без лимита")+(ClientLimits.blocked(c.mac)||ClientLimits.exhausted(c.mac)?" · ограничен":"")+"\nСкорость ↓ "+(ClientLimits.down(c.mac)>0?ClientLimits.down(c.mac)+" Мбит/с":"∞")+"  ↑ "+(ClientLimits.up(c.mac)>0?ClientLimits.up(c.mac)+" Мбит/с":"∞"));
+                quotaBar.setVisibility(limit>0?View.VISIBLE:View.GONE);quotaBar.setProgress(limit>0?(int)Math.min(100,100.0*used/limit):0);
+            }
+        }
+    }
+    private void renderDevices(){
+        if(deviceRows==null||currentPage!=1)return;
+        DeviceStats stats=RootShare.devices;List<DeviceStats.Client> list=stats.snapshot();boolean active=stats.active();
+        if(deviceRefreshUntil!=0&&(stats.revision()!=deviceRefreshRevision||SystemClock.elapsedRealtime()>=deviceRefreshUntil||!active))deviceRefreshUntil=0;
+        int count=0;for(DeviceStats.Client c:list)if(active&&c.recent())count++;
+        setDeviceText(deviceSummary,(deviceRefreshUntil!=0?"Обновление списка…":!active?"ROOT-раздача выключена · последний сеанс":!stats.ready()?"Ожидание счётчиков IPv4…":"Активные: "+count+" · обнаружено: "+list.size()+" · автообновление")+"\n"+ClientLimits.status+(ClientLimits.portal.isEmpty()?"":"\nСтраница клиента: "+ClientLimits.portal));
+        Set<String> current=new HashSet<>();
+        for(DeviceStats.Client c:list){
+            String key=c.ip+"|"+c.mac;current.add(key);DeviceRow row=stableDevices.get(key);
+            if(row==null){row=new DeviceRow(c);stableDevices.put(key,row);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);deviceRows.addView(row.item,lp);}
+            row.update(c,active);
+        }
+        Iterator<Map.Entry<String,DeviceRow>> it=stableDevices.entrySet().iterator();
+        while(it.hasNext()){Map.Entry<String,DeviceRow> entry=it.next();if(!current.contains(entry.getKey())){deviceRows.removeView(entry.getValue().item);it.remove();}}
+        if(emptyDevices==null){emptyDevices=text("Пока нет обнаруженных клиентов",13,MUTED);deviceRows.addView(emptyDevices,0);}
+        emptyDevices.setVisibility(list.isEmpty()?View.VISIBLE:View.GONE);
+    }
     private void render(){
         renderDevices();
         if(rootShareInfo!=null)rootShareInfo.setText(RootShare.status);
