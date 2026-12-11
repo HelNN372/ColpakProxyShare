@@ -7,6 +7,7 @@ public final class PhoneVpnConfig {
     // Android rejects explicit loopback VPN routes; the system's local table handles those.
     public static final String[] LAN4={"10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","169.254.0.0/16"};
     public static final String[] LAN6={"fc00::/7","fe80::/10"};
+    static final String TUN_DNS="172.19.0.1";
     public static final int COMPAT_MTU=1280;
     public static JSONObject build(int port,boolean authenticate,String user,String password)throws Exception {return build(port,authenticate,user,password,false);}
     public static JSONObject build(int port,boolean authenticate,String user,String password,boolean compatible)throws Exception {
@@ -39,10 +40,12 @@ public final class PhoneVpnConfig {
                 for(int i=0;i<systemDns.size();i++)servers.put(new JSONObject().put("type","udp").put("tag","system-dns-"+i).put("server",systemDns.get(i)).put("server_port",53));
                 JSONArray exactDns=new JSONArray(),suffixDns=new JSONArray();
                 for(String domain:directDomains){exactDns.put(domain);suffixDns.put("."+domain);}
-                JSONArray dnsRules=new JSONArray().put(new JSONObject().put("domain",exactDns).put("domain_suffix",suffixDns).put("action","route").put("server","system-dns-0"));
-                JSONArray oldDnsRules=dns.getJSONArray("rules");
-                for(int i=0;i<oldDnsRules.length();i++)dnsRules.put(oldDnsRules.get(i));
-                dns.put("rules",dnsRules).put("independent_cache",true).put("reverse_mapping",true);
+                JSONArray dnsRules=dns.getJSONArray("rules");
+                dnsRules.put(new JSONObject().put("domain",exactDns).put("domain_suffix",suffixDns).put("action","route").put("server","system-dns-0"));
+                // Forwarded clients keep their LAN source. Use the access network for their ordinary DNS.
+                dnsRules.put(new JSONObject().put("source_ip_cidr",new JSONArray().put("172.19.0.2/32").put("fdfe:dcba:9876::2/128"))
+                    .put("invert",true).put("action","route").put("server","system-dns-0"));
+                dns.put("independent_cache",true).put("reverse_mapping",true);
             }
             config.put("dns",dns);
         }

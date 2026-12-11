@@ -23,6 +23,9 @@ public class PhoneVpnConfigTest {
         if(!udpEnabled.getJSONObject("dns").similar(dns))throw new AssertionError("UDP toggle must preserve compatibility DNS");
         Files.write(Paths.get("tests/phone-vpn-compatible-udp443.json"),udpEnabled.toString(2).getBytes(StandardCharsets.UTF_8));
         if(open.has("dns") || open.getJSONObject("route").has("rules"))throw new AssertionError("full mode must preserve original networking");
+        JSONObject split=PhoneVpnConfig.build(32808,false,"","",true,true,
+            java.util.Collections.singletonList("ru"),java.util.Collections.singletonList("127.0.0.1"));
+        Files.write(Paths.get("tests/phone-vpn-split.json"),split.toString(2).getBytes(StandardCharsets.UTF_8));
         long total=0;
         for(String cidr:PhoneVpnConfig.publicIpv4Routes()) {
             String[] p=cidr.split("/");int prefix=Integer.parseInt(p[1]);total+=1L<<(32-prefix);

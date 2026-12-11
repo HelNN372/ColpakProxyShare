@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 public class PhoneVpnService extends VpnService {
+    static volatile boolean handlesDns;
     public static volatile boolean running=false,starting=false;
     public static volatile long connectedSince=0;
     public static volatile String status="VPN на телефоне выключен";
@@ -119,8 +120,16 @@ public class PhoneVpnService extends VpnService {
             boolean allowUdp443=preferences.getBoolean("vpn_udp443",!compatible);
             ProxyService.diagnostic("VPN телефона: "+(compatible?"IPv4, DNS по TCP, MTU 1280":"IPv4/IPv6, MTU 1500")
                 +" · UDP/443 "+(allowUdp443?"разрешён":"отклоняется"));
+            java.util.List<String> domains=java.util.Collections.emptyList();
+            if(!ProxyService.activeHapp && (Edition.ROOT ? preferences.getBoolean("root_direct_ru",true) : preferences.getBoolean(PacServer.BYPASS_RU,false))){
+                String list=PacServer.normalizeDomains("ru,su,xn--p1ai,"+preferences.getString(PacServer.BYPASS_CUSTOM,""));
+                domains=java.util.Arrays.asList(list.split(","));
+                ProxyService.diagnostic("Root: прямые домены для клиентов: "+list);
+            }
+            boolean splitDns=compatible || !domains.isEmpty();
             Builder builder=new Builder().setSession("Колпак VPN + раздача").setMtu(compatible?PhoneVpnConfig.COMPAT_MTU:1500).setBlocking(false)
-                .addAddress("172.19.0.2",30).addAddress("fdfe:dcba:9876::2",126).addDnsServer("9.9.9.9");
+                .addAddress("172.19.0.2",30).addAddress("fdfe:dcba:9876::2",126).addDnsServer(splitDns ? PhoneVpnConfig.TUN_DNS : "9.9.9.9");
+            if(splitDns)builder.addRoute(PhoneVpnConfig.TUN_DNS,32);
             boolean only=preferences.getBoolean("vpn_apps_only",false);
             if(!only)builder.addDisallowedApplication(getPackageName());
             int applied=0;
@@ -143,12 +152,6 @@ public class PhoneVpnService extends VpnService {
             synchronized(current){current.tunnel=device;}
             if(current.cancelled)return;
             String name="colpak.vpn."+UUID.randomUUID();listener=new LocalServerSocket(name);
-            java.util.List<String> domains=java.util.Collections.emptyList();
-            if(!ProxyService.activeHapp && (Edition.ROOT ? preferences.getBoolean("root_direct_ru",true) : preferences.getBoolean(PacServer.BYPASS_RU,false))){
-                String list=PacServer.normalizeDomains("ru,su,xn--p1ai,"+preferences.getString(PacServer.BYPASS_CUSTOM,""));
-                domains=java.util.Arrays.asList(list.split(","));
-                ProxyService.diagnostic("Root: прямые домены для клиентов: "+list);
-            }
             java.util.List<String> systemDns=new java.util.ArrayList<>();
             ConnectivityManager connectivity=getSystemService(ConnectivityManager.class);
             Network underlying=null;
@@ -199,7 +202,7 @@ public class PhoneVpnService extends VpnService {
             final int activePort=port;
             main.post(()->{
                 if(destroyed || session!=current || !lifecycle.ready(current.id))return;
-                starting=false;connectedSince=SystemClock.elapsedRealtime();running=true;status="VPN включён → SOCKS5 "+activePort+" → "+ProxyService.activeProfile;
+                handlesDns=splitDns;starting=false;connectedSince=SystemClock.elapsedRealtime();running=true;status="VPN включён → SOCKS5 "+activePort+" → "+ProxyService.activeProfile;
                 ProxyService.diagnostic(status+". Общий порт продолжает обслуживать локальную сеть.");
                 getSystemService(NotificationManager.class).notify(2,notification());
             });
