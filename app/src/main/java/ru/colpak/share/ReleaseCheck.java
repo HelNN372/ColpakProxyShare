@@ -1,21 +1,13 @@
 package ru.colpak.share;
 
 import android.content.Context;
-import android.content.SharedPreferences;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
-import android.util.Base64;
 import org.json.*;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
-import java.security.KeyStore;
-import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
 
 final class ReleaseCheck {
     private static final String REPO = "HelNN372/ColpakProxyShare";
-    private static final String KEY = "colpak.release.access";
     final String version, url;
 
     private ReleaseCheck(String version, String url) {
@@ -51,37 +43,6 @@ final class ReleaseCheck {
         return null;
     }
 
-    private static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences("release_access", Context.MODE_PRIVATE);
-    }
-
-    private static SecretKey key() throws Exception {
-        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-        store.load(null);
-        if (store.containsAlias(KEY)) return (SecretKey)store.getKey(KEY, null);
-        KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        gen.init(new KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
-        return gen.generateKey();
-    }
-
-    static synchronized void saveToken(Context c, String token) throws Exception {
-        if (token.isEmpty()) { prefs(c).edit().clear().apply(); return; }
-        if (!token.matches("[A-Za-z0-9_]{20,255}")) throw new IOException("Проверьте формат токена GitHub");
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, key());
-        prefs(c).edit().putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
-            .putString("secret", Base64.encodeToString(cipher.doFinal(token.getBytes(StandardCharsets.US_ASCII)), Base64.NO_WRAP)).apply();
-    }
-
-    private static synchronized String token(Context c) throws Exception {
-        String encrypted = prefs(c).getString("secret", "");
-        if (encrypted.isEmpty()) return "";
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(prefs(c).getString("iv",""), Base64.NO_WRAP)));
-        return new String(cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP)), StandardCharsets.US_ASCII);
-    }
-
     static ReleaseCheck latest(Context c) throws Exception {
         String installed = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
         HttpURLConnection conn = (HttpURLConnection)new URL("https://api.github.com/repos/" + REPO + "/releases/latest").openConnection();
@@ -91,8 +52,6 @@ final class ReleaseCheck {
             conn.setReadTimeout(8000);
             conn.setRequestProperty("Accept","application/vnd.github+json");
             conn.setRequestProperty("User-Agent","ColpakProxyShare/" + installed);
-            String token = token(c);
-            if (!token.isEmpty()) conn.setRequestProperty("Authorization","Bearer " + token);
             int status = conn.getResponseCode();
             if (status == 401 || status == 403 || status == 404)
                 throw new IOException("Релиз недоступен. Проверьте доступ к репозиторию и лимит GitHub.");

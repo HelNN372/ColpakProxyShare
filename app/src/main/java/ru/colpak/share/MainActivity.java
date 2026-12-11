@@ -937,19 +937,31 @@ public class MainActivity extends Activity {
         ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Данные прокси",value);
         if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Данные подключения скопированы");
     }
-    private long releaseCheckedAt;
+    private static final long RELEASE_INTERVAL = 20 * 60 * 1000L;
+    private final Runnable releasePoll = new Runnable() {
+        @Override public void run() {
+            checkRelease(false);
+            handler.postDelayed(this, RELEASE_INTERVAL);
+        }
+    };
     private int releaseRequest;
     private ReleaseCheck pendingRelease;
     private String dismissedRelease = "";
 
     @Override protected void onStart() {
         super.onStart();
-        long now = SystemClock.elapsedRealtime();
-        if (releaseCheckedAt == 0 || now - releaseCheckedAt >= 60000) checkRelease(false);
+        handler.removeCallbacks(releasePoll);
+        releasePoll.run();
+    }
+
+    @Override protected void onStop() {
+        handler.removeCallbacks(releasePoll);
+        ++releaseRequest;
+        pendingRelease = null;
+        super.onStop();
     }
 
     private void checkRelease(boolean manual) {
-        releaseCheckedAt = SystemClock.elapsedRealtime();
         final int request = ++releaseRequest;
         new Thread(() -> {
             try {
@@ -991,29 +1003,10 @@ public class MainActivity extends Activity {
 
     private void addReleaseSettings(LinearLayout page) {
         LinearLayout panel = card(page, "", "Обновления приложения");
-        Button check = button("Проверить", false), access = button("Доступ к GitHub", false);
-        pair(panel, check, access);
+        Button check = button("Проверить", false);
+        panel.addView(check);
+        panel.addView(text("Автоматическая проверка при открытии и каждые 20 минут.",13,MUTED));
         check.setOnClickListener(v -> checkRelease(true));
-        access.setOnClickListener(v -> {
-            LinearLayout body = column();
-            body.setPadding(dp(20),dp(8),dp(20),0);
-            body.addView(text("Для приватных релизов нужен личный fine-grained токен с правом Contents: Read-only для ColpakProxyShare. Для скачивания войдите в GitHub в браузере.",13,MUTED));
-            EditText token = field(body,"Токен GitHub","", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            token.setSaveEnabled(false);
-            token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Доступ к релизам").setView(body)
-                .setNegativeButton("Назад",null).setNeutralButton("Удалить доступ",(d,w) -> {
-                    try { ReleaseCheck.saveToken(this,""); ++releaseRequest; pendingRelease=null; toast("Токен удалён"); }
-                    catch (Exception e) { toast("Не удалось удалить токен"); }
-                }).setPositiveButton("Сохранить",null).create();
-            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b -> {
-                String value = token.getText().toString().trim();
-                if (value.isEmpty()) { token.setError("Введите токен"); return; }
-                try { ReleaseCheck.saveToken(this,value); dialog.dismiss(); checkRelease(true); }
-                catch (Exception e) { token.setError("Не удалось сохранить токен. Проверьте формат."); }
-            }));
-            dialog.show();
-        });
     }
 
     private void addAdBlockSettings(LinearLayout page) {
