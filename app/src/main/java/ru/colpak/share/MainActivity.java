@@ -356,7 +356,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.17  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.18  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         if(Edition.ROOT){pages.get(1).removeAllViews();LinearLayout dc=card(pages.get(1),"","Устройства точки доступа");deviceSummary=text("Включите ROOT-раздачу",13,MUTED);dc.addView(deviceSummary);Button reload=button("Обновить список",false);addButton(dc,reload);reload.setOnClickListener(v->refreshDevices());Button portalCopy=button("Скопировать адрес страницы клиента",false);addButton(dc,portalCopy);portalCopy.setOnClickListener(v->{if(ClientLimits.portal.isEmpty()){toast("Страница доступна при ROOT-раздаче");return;}((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Колпак",ClientLimits.portal));toast("Адрес скопирован");});Button addName=button("Задать имя по MAC",false);addButton(dc,addName);addName.setOnClickListener(v->editDeviceName(""));deviceRows=column();dc.addView(deviceRows);pageScroll.pullRefresh(()->currentPage==1,this::refreshDevices);explain(dc,"Как считается трафик","IPv4, пересылка между точкой доступа и VPN. Счётчики за текущий сеанс с момента обнаружения клиента. Аппаратный offload, IPv6 и ручной HTTP/SOCKS-прокси могут не учитываться. MAC может меняться, при переназначении IP счётчик относится к адресу, а не к MAC; Активность оценивается по трафику и ARP; STALE не означает отключение. Потяните список вниз для повторной проверки.");}
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
@@ -468,33 +468,47 @@ public class MainActivity extends Activity {
         container.removeAllViews();
         TreeSet<String> entries=routingEntries(apps);
         int tint=apps?0xff9ee5c5:0xffb9b0ff;
-        TextView header=text((apps?"ПАКЕТЫ":"ДОМЕНЫ")+"  /  "+entries.size(),12,tint);
-        header.setTypeface(Typeface.DEFAULT,Typeface.BOLD);container.addView(header);gap(container,8);
-        if(entries.isEmpty()){container.addView(text("Список пуст. Добавьте первое правило.",13,MUTED));return;}
+        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=text(apps?"Приложения":"Домены",18,INK);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView count=text(String.valueOf(entries.size()),14,tint);count.setBackground(shape(0xff29363a,12));count.setPadding(dp(12),dp(5),dp(12),dp(5));top.addView(count);container.addView(top);
+        gap(container,6);container.addView(text(apps?"Уникальные имена пакетов":"Основной домен и все его поддомены",12,MUTED));
+        if(entries.isEmpty()){gap(container,10);container.addView(text("Пока нет правил",13,MUTED));return;}
+        EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setHint("Найти правило");search.setPadding(dp(12),0,dp(12),0);search.setBackground(shape(0xff252e34,12));container.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));gap(container,8);
+        LinearLayout list=column();list.setBackground(shape(0xff20282d,14));container.addView(list);
+        Map<String,View> rows=new LinkedHashMap<>();
         for(String entry:entries){
-            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
-            GradientDrawable bg=new GradientDrawable();bg.setColor(0xff252e34);bg.setCornerRadius(dp(12));row.setBackground(bg);
-            row.setPadding(dp(12),0,dp(4),0);
-            TextView label=text(entry,14,INK);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-            Button remove=new Button(this);remove.setText("×");remove.setTextSize(23);remove.setTextColor(tint);remove.setBackgroundColor(Color.TRANSPARENT);remove.setContentDescription("Удалить "+entry);
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(5),dp(4),dp(5));
+            TextView type=text(apps?"▦":"◎",19,tint);type.setGravity(Gravity.CENTER);row.addView(type,new LinearLayout.LayoutParams(dp(36),dp(44)));
+            LinearLayout labels=column();labels.addView(text(apps?entry:"*."+entry,14,INK));
+            if(!apps)labels.addView(text("Включая "+entry,11,MUTED));
+            row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            Button remove=new Button(this);remove.setText("×");remove.setTextSize(23);remove.setTextColor(MUTED);remove.setBackgroundColor(Color.TRANSPARENT);remove.setContentDescription("Удалить "+entry);
             row.addView(remove,new LinearLayout.LayoutParams(dp(48),dp(48)));
             remove.setOnClickListener(v->{remove.setEnabled(false);Runnable finish=()->{TreeSet<String> next=routingEntries(apps);next.remove(entry);saveRoutingEntries(apps,next);renderRuleRows(container,apps);};if(android.animation.ValueAnimator.areAnimatorsEnabled())row.animate().alpha(0).translationX(dp(18)).setDuration(180).withEndAction(finish).start();else finish.run();});
-            container.addView(row,new LinearLayout.LayoutParams(-1,-2));gap(container,5);
+            list.addView(row,new LinearLayout.LayoutParams(-1,-2));rows.put(entry,row);
         }
+        TextView nothing=text("Совпадений нет",13,MUTED);nothing.setVisibility(View.GONE);container.addView(nothing);
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int n,int after){}
+            public void onTextChanged(CharSequence s,int st,int before,int n){String q=s.toString().trim().toLowerCase(Locale.ROOT);if(q.startsWith("*."))q=q.substring(2);int shown=0;for(Map.Entry<String,View> e:rows.entrySet()){boolean match=e.getKey().toLowerCase(Locale.ROOT).contains(q);e.getValue().setVisibility(match?View.VISIBLE:View.GONE);if(match)shown++;}nothing.setVisibility(shown==0?View.VISIBLE:View.GONE);}
+            public void afterTextChanged(android.text.Editable e){}
+        });
     }
     private void editRules(boolean apps,Runnable changed){
         LinearLayout panel=column();panel.setPadding(dp(20),dp(8),dp(20),dp(8));
         panel.addView(text("По одному на строку, либо через запятую. Повторы будут объединены.",13,MUTED));
-        EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);input.setGravity(Gravity.TOP);input.setMinLines(4);input.setMaxLines(8);input.setHint(apps?"com.example.app\ncom.example.other":"example.org\nexample.net");panel.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);input.setGravity(Gravity.TOP);input.setMinLines(4);input.setMaxLines(8);input.setHint(apps?"com.example.app\ncom.example.other":"*.colpak-safe.ru\nexample.net");panel.addView(input,new LinearLayout.LayoutParams(-1,-2));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(apps?"Добавление пакетов":"Добавление доменов").setView(panel).setNegativeButton("Отмена",null).setPositiveButton("Добавить",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
                 TreeSet<String> entries=routingEntries(apps);
+                int previousCount=entries.size();
                 String raw=input.getText().toString().trim();
                 if(raw.isEmpty())throw new IllegalArgumentException("Введите хотя бы одно правило");
                 if(apps){for(String entry:raw.split("[,;\\s]+")){if(!entry.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))throw new IllegalArgumentException("Неверный пакет: "+entry);entries.add(entry);}}
                 else{String normalized=PacServer.normalizeDomains(raw);if(normalized.isEmpty())throw new IllegalArgumentException("Введите корректный домен");entries.addAll(Arrays.asList(normalized.split(",")));if(entries.size()>97)throw new IllegalArgumentException("Максимум 97 своих исключений");}
-                saveRoutingEntries(apps,entries);changed.run();dialog.dismiss();
+                if(entries.size()==previousCount){input.setError("Все эти правила уже есть в списке");return;}
+                saveRoutingEntries(apps,entries);changed.run();dialog.dismiss();toast("Добавлено: "+(entries.size()-previousCount)+" · повторы пропущены");
             }catch(IllegalArgumentException e){input.setError(e.getMessage());}
         }));dialog.show();
     }
