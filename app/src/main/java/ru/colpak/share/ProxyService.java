@@ -96,10 +96,21 @@ public class ProxyService extends Service {
     private Notification notification() {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,ProxyService.class).setAction(ALL_OFF),PendingIntent.FLAG_IMMUTABLE);
-        String detail=(running?"Прокси · порт "+activePort:starting?"Запуск прокси…":"Прокси выключен")+(mtgRunning?" · MTProto "+mtgPort:"")+(hotspotOn?" · Wi-Fi включён":hotspotPending?" · запуск Wi-Fi…":"");
+        String detail=(Edition.ROOT?(starting?status:running?"Внутренняя служба VPN":"VPN выключен"):(running?"Прокси · порт "+activePort:starting?"Запуск прокси…":"Прокси выключен"))+(mtgRunning?" · MTProto "+mtgPort:"")+(hotspotOn?" · Wi-Fi включён":hotspotPending?" · запуск Wi-Fi…":"");
         return new Notification.Builder(this,"proxy").setSmallIcon(ru.colpak.share.R.drawable.ic_app).setContentTitle("Колпак · Раздача")
             .setContentText(detail).setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
             .addAction(new Notification.Action.Builder(null,"Остановить всё",stop).build()).build();
+    }
+    private void geoNotice(String message){
+        if(destroyed)return;
+        try{
+            NotificationManager manager=getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(new NotificationChannel("geodata","Обновления геофайлов",NotificationManager.IMPORTANCE_LOW));
+            boolean done=message.contains("загружен")||message.contains("из кеша")||message.contains("не удалось");
+            int id=411;
+            Notification.Builder n=new Notification.Builder(this,"geodata").setSmallIcon(R.drawable.ic_app).setContentTitle("Геофайлы").setContentText(message).setOnlyAlertOnce(true).setAutoCancel(done).setOngoing(!done);
+            if(!done)n.setProgress(0,0,true);manager.notify(id,n.build());
+        }catch(RuntimeException ignored){}
     }
     private void update() { if(!destroyed) getSystemService(NotificationManager.class).notify(1,notification()); }
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
@@ -212,7 +223,7 @@ public class ProxyService extends Service {
                 log("Happ: загрузка правил подписки");
                 final int[] bootstrapPort={0};
                 try{
-                    happAssets=HappRouting.assets(happ,getFilesDir(),message->{status=message;log(message);main.post(this::update);},
+                    happAssets=HappRouting.assets(happ,getFilesDir(),message->{status=message;log(message);main.post(()->{update();geoNotice(message);});},
                         ()->token!=generation||destroyed,()->{
                             if(token!=generation||destroyed)throw new IOException("Запуск отменён");
                             if(bootstrapPort[0]==0){
@@ -227,11 +238,13 @@ public class ProxyService extends Service {
                             }
                             return new Proxy(Proxy.Type.HTTP,new InetSocketAddress("127.0.0.1",bootstrapPort[0]));
                         });
-                }finally{if(splitBridge!=null)stopSplitBridge();}
+                }catch(Exception e){main.post(()->geoNotice("GeoIP / GeoSite: обновление не удалось"));throw e;}finally{if(splitBridge!=null)stopSplitBridge();}
                 if(token!=generation||destroyed)throw new IOException("Запуск отменён");
+                main.post(()->geoNotice("GeoIP / GeoSite: файлы загружены или взяты из кеша"));
                 HappRouting.apply(config,happ);activeHapp=true;
                 log("Happ: профиль маршрутизации применён к Xray");
             }else if(happ!=null)log("Happ: правила поддерживаются только при основном ядре Xray (VLESS)");
+            AdBlock.apply(this,p,config,useXray);
             File file=new File(getFilesDir(),"active.json");
             try(FileOutputStream out=openFileOutput("active.json",MODE_PRIVATE)) { out.write(config.toString().getBytes(StandardCharsets.UTF_8)); }
             File binary=new File(getApplicationInfo().nativeLibraryDir,useXray?"libxray.so":"libsingbox.so");

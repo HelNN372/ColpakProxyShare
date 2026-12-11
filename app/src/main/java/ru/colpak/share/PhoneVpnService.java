@@ -13,6 +13,7 @@ import java.util.UUID;
 
 public class PhoneVpnService extends VpnService {
     public static volatile boolean running=false,starting=false;
+    public static volatile long connectedSince=0;
     public static volatile String status="VPN на телефоне выключен";
     private final Handler main=new Handler(Looper.getMainLooper());
     public static volatile boolean stopping=false;
@@ -45,7 +46,7 @@ public class PhoneVpnService extends VpnService {
         status=reason;ProxyService.diagnostic("Остановка VPN телефона: "+reason);
         Session current=session;
         if(current==null){starting=false;stopSelf();return;}
-        lifecycle.stop();current.cancelled=true;running=false;starting=false;stopping=true;
+        lifecycle.stop();current.cancelled=true;running=false;connectedSince=0;starting=false;stopping=true;
         main.removeCallbacks(monitor);
         // Closing the TUN drops Android's routes promptly. Never wait for native I/O on main.
         new Thread(current::interrupt,"phone-vpn-cancel").start();
@@ -148,7 +149,9 @@ public class PhoneVpnService extends VpnService {
                 domains=java.util.Arrays.asList(list.split(","));
                 ProxyService.diagnostic("Root: прямые домены для клиентов: "+list);
             }
-            String config=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains).toString();
+            org.json.JSONObject routingConfig=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains);
+            AdBlock.apply(this,preferences,routingConfig,false);
+            String config=routingConfig.toString();
             try(FileOutputStream output=openFileOutput(configName,MODE_PRIVATE)){output.write(config.getBytes(StandardCharsets.UTF_8));}
             File binary=new File(getApplicationInfo().nativeLibraryDir,"libsingbox.so");
             ProcessBuilder processBuilder=new ProcessBuilder(binary.getAbsolutePath(),"run","-c",new File(getFilesDir(),configName).getAbsolutePath()).directory(getFilesDir()).redirectErrorStream(true);
@@ -181,7 +184,7 @@ public class PhoneVpnService extends VpnService {
             final int activePort=port;
             main.post(()->{
                 if(destroyed || session!=current || !lifecycle.ready(current.id))return;
-                starting=false;running=true;status="VPN включён → SOCKS5 "+activePort+" → "+ProxyService.activeProfile;
+                starting=false;connectedSince=SystemClock.elapsedRealtime();running=true;status="VPN включён → SOCKS5 "+activePort+" → "+ProxyService.activeProfile;
                 ProxyService.diagnostic(status+". Общий порт продолжает обслуживать локальную сеть.");
                 getSystemService(NotificationManager.class).notify(2,notification());
             });
@@ -197,7 +200,7 @@ public class PhoneVpnService extends VpnService {
             final String result=failure;
             main.post(()->{
                 if(destroyed || session!=current || !lifecycle.finished(current.id))return;
-                session=null;running=false;starting=false;stopping=false;
+                session=null;running=false;connectedSince=0;starting=false;stopping=false;
                 if(result!=null){status=result;ProxyService.diagnostic(result);}
                 stopSelf();
             });
@@ -209,7 +212,7 @@ public class PhoneVpnService extends VpnService {
         RootShare.stop();destroyed=true;main.removeCallbacksAndMessages(null);
         Session current=session;
         if(current!=null){lifecycle.stop();current.cancelled=true;new Thread(current::interrupt,"phone-vpn-destroy").start();}
-        if(owner==this){owner=null;running=false;starting=false;stopping=false;}
+        if(owner==this){owner=null;running=false;connectedSince=0;starting=false;stopping=false;if(Edition.ROOT&&!ProxyService.mtgRunning&&!ProxyService.mtgStarting&&!ProxyService.hotspotOn&&!ProxyService.hotspotPending&&(ProxyService.running||ProxyService.starting)){try{startForegroundService(new Intent(this,ProxyService.class).setAction(ProxyService.STOP));}catch(RuntimeException e){ProxyService.diagnostic("Не удалось остановить внутренний прокси: "+e.getMessage());}}}
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }

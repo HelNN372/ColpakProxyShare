@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
     private ShizukuNetwork shizukuNetwork;
     private TextView rootShareInfo,deviceSummary;
     private LinearLayout deviceRows, inlineServers;
+    private TextView geoFilesStatus;
     private final Map<String,Boolean> collapsedSections=new HashMap<>();
     private String deviceSignature="";
     private long deviceRefreshUntil,deviceRefreshRevision;
@@ -75,6 +76,8 @@ public class MainActivity extends Activity {
     private TextView mtprotoStatus;
     private boolean pendingPhoneVpn=false;
     private long pendingPhoneVpnSince=0;
+    private boolean vpnPermissionPending=false;
+    private long vpnServiceRequestedAt=0;
     private Switch requireAuth,compatibleVpn,udp443;
     private Button probe;
     private boolean probing=false;
@@ -112,7 +115,7 @@ public class MainActivity extends Activity {
         if(!title.isEmpty()){TextView h=text(title,19,INK);h.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));box.addView(h);gap(box,14);}return box;
     }
     private void pair(LinearLayout parent,View left,View right){
-        LinearLayout row=new LinearLayout(this);LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,-2,1);a.rightMargin=dp(5);if(left instanceof Button && right instanceof Button)a.height=-1;row.addView(left,a);LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,-2,1);b.leftMargin=dp(5);if(left instanceof Button && right instanceof Button)b.height=-1;row.addView(right,b);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);parent.addView(row,lp);
+        LinearLayout row=new LinearLayout(this);LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,-2,1);a.rightMargin=dp(5);if(left instanceof Button && right instanceof Button)a.height=-1;row.addView(left,a);LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,-2,1);b.leftMargin=dp(5);if(left instanceof Button && right instanceof Button)b.height=-1;row.addView(right,b);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);lp.bottomMargin=dp(6);parent.addView(row,lp);
     }
     private Button button(String title,boolean primary){
         Button b=new MotionButton(this);b.setText(title);b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{primary?0xff79938a:0xff758287,primary?BG:INK}));
@@ -120,7 +123,7 @@ public class MainActivity extends Activity {
         b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(primary?0x33507768:0x33a9d6c3),background,null));b.setMinHeight(dp(48));b.setMinWidth(0);b.setIncludeFontPadding(true);b.setSingleLine(false);b.setGravity(Gravity.CENTER);b.setPadding(dp(12),dp(12),dp(12),dp(12));
         return b;
     }
-    private void addButton(LinearLayout p,Button b){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);p.addView(b,lp);}
+    private void addButton(LinearLayout p,Button b){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);lp.bottomMargin=dp(6);p.addView(b,lp);}
     private EditText field(LinearLayout parent,String label,String value,int type){
         TextView caption=text(label,12,MUTED);parent.addView(caption);gap(parent,5);
         EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setInputType(type);e.setText(value);e.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable inputShape=shape(0xff121924,14);inputShape.setStroke(dp(1),0xff384D63);e.setBackground(inputShape);e.setSelectAllOnFocus(true);e.setMinHeight(dp(52));e.setIncludeFontPadding(true);parent.addView(e,new LinearLayout.LayoutParams(-1,-2));gap(parent,10);return e;
@@ -128,7 +131,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);if(Edition.ROOT)ClientLimits.init(this);
         prefs=getSharedPreferences("share",MODE_PRIVATE);
-        if(saved!=null){pendingPhoneVpn=saved.getBoolean("pendingPhoneVpn",false);pendingPhoneVpnSince=saved.getLong("pendingPhoneVpnSince",SystemClock.elapsedRealtime());}
+        if(saved!=null){pendingPhoneVpn=saved.getBoolean("pendingPhoneVpn",false);pendingPhoneVpnSince=saved.getLong("pendingPhoneVpnSince",SystemClock.elapsedRealtime());vpnPermissionPending=saved.getBoolean("vpnPermissionPending",false);vpnServiceRequestedAt=saved.getLong("vpnServiceRequestedAt",0);}
         if(!prefs.contains("password")){byte[] b=new byte[9];new SecureRandom().nextBytes(b);prefs.edit().putString("password",Base64.getUrlEncoder().withoutPadding().encodeToString(b)).putString("user","colpak").apply();}
         if(!prefs.contains("mtproto_secret"))prefs.edit().putString("mtproto_secret",MTProtoConfig.newSecret()).apply();
         try{profiles=new JSONArray(prefs.getString("profiles","[]"));}catch(Exception e){profiles=new JSONArray();}
@@ -152,8 +155,8 @@ public class MainActivity extends Activity {
         heroBg.setCornerRadius(dp(28));hero.setBackgroundColor(Color.TRANSPARENT);hero.setPadding(dp(8),dp(8),dp(8),dp(8));
         LinearLayout heroRow=column();heroRow.setGravity(Gravity.CENTER_HORIZONTAL);hero.addView(heroRow);
         TextView eyebrow=text("ЛИЧНОЕ ПОДКЛЮЧЕНИЕ",11,ACCENT);eyebrow.setLetterSpacing(.13f);heroRow.addView(eyebrow);
-        gap(heroRow,16);connectionControl=new ConnectionView(this);connectionControl.setOnClickListener(v->{if(vpnHome!=null&&vpnHome.isEnabled())vpnHome.performClick();});heroRow.addView(connectionControl,new LinearLayout.LayoutParams(dp(172),dp(172)));
-        gap(heroRow,12);connectionTitle=text("Не подключён",28,INK);connectionTitle.setGravity(Gravity.CENTER);connectionTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));heroRow.addView(connectionTitle);
+        gap(heroRow,16);connectionControl=new ConnectionView(this);connectionControl.setOnClickListener(v->{if(vpnHome!=null&&vpnHome.isEnabled())vpnHome.performClick();});heroRow.addView(connectionControl,new LinearLayout.LayoutParams(dp(220),dp(220)));
+        gap(heroRow,12);connectionTitle=text("Не подключён",28,INK);connectionTitle.setGravity(Gravity.CENTER);connectionTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));heroRow.addView(connectionTitle);connectionTitle.setVisibility(View.GONE);
         gap(heroRow,6);connectionSubtitle=text("Выберите сервер ниже",13,MUTED);connectionSubtitle.setGravity(Gravity.CENTER);heroRow.addView(connectionSubtitle);gap(heroRow,12);
         View separator=new View(this);separator.setBackgroundColor(0xff334254);LinearLayout.LayoutParams separatorLp=new LinearLayout.LayoutParams(-1,dp(1));separatorLp.topMargin=dp(8);separatorLp.bottomMargin=dp(6);hero.addView(separator,separatorLp);
         vpnHome=serviceSwitch(hero,"VPN","Для приложений этого телефона");vpnHome.setOnClickListener(v->requestSwitch(0,vpnHome.isChecked(),this::togglePhoneVpn));((View)vpnHome.getParent()).setVisibility(View.GONE);separator.setVisibility(View.GONE);
@@ -224,6 +227,9 @@ public class MainActivity extends Activity {
         Button mtSettings=button("Настроить порт",false);addButton(mtCard,mtSettings);mtSettings.setOnClickListener(v->showPage(3,true));
         explain(mtCard,"Как подключить Telegram","На другом устройстве откройте ссылку и подтвердите подключение MTProto-прокси. На iPhone разрешите Telegram доступ к локальной сети. HTTP/SOCKS5 продолжит работать на своём порту.");
 
+        addReleaseSettings(pages.get(3));
+        addAdBlockSettings(pages.get(3));
+        LinearLayout geoCard=card(pages.get(3),"","Геофайлы");geoFilesStatus=text("",13,MUTED);geoCard.addView(geoFilesStatus);geoCard.addView(text("GeoIP и GeoSite обновляются при подключении поддерживаемого профиля Happ.",12,MUTED));
         LinearLayout stabilityCard=card(pages.get(3),"","Совместимость VPN");
         compatibleVpn=new Switch(this);compatibleVpn.setText("Совместимый режим IPv4");compatibleVpn.setTextSize(14);compatibleVpn.setTextColor(INK);compatibleVpn.setMinHeight(dp(48));compatibleVpn.setChecked(prefs.getBoolean("vpn_compatible",true));stabilityCard.addView(compatibleVpn);
         udp443=new Switch(this);
@@ -361,7 +367,7 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.20  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.21  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
         if(Edition.ROOT){pages.get(1).removeAllViews();LinearLayout dc=card(pages.get(1),"","Клиенты сети");deviceSummary=text("Включите ROOT-раздачу",13,MUTED);dc.addView(deviceSummary);Button reload=button("↻ Обновить",false);reload.setOnClickListener(v->refreshDevices());Button portalCopy=button("Страница клиента",false);pair(dc,reload,portalCopy);portalCopy.setOnClickListener(v->{if(ClientLimits.portal.isEmpty()){toast("Страница доступна при ROOT-раздаче");return;}((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Колпак",ClientLimits.portal));toast("Адрес скопирован");});Button addName=button("＋ Имя по MAC",false);addButton(dc,addName);addName.setOnClickListener(v->editDeviceName(""));deviceRows=column();dc.addView(deviceRows);fold(deviceRows,"devices","Список устройств",true);pageScroll.pullRefresh(()->currentPage==1,this::refreshDevices);explain(dc,"Как считается трафик","IPv4, пересылка между точкой доступа и VPN. Счётчики за текущий сеанс с момента обнаружения клиента. Аппаратный offload, IPv6 и ручной HTTP/SOCKS-прокси могут не учитываться. MAC может меняться, при переназначении IP счётчик относится к адресу, а не к MAC; Активность оценивается по трафику и ARP; STALE не означает отключение. Потяните список вниз для повторной проверки.");}
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
@@ -533,21 +539,24 @@ public class MainActivity extends Activity {
     }
     private void togglePhoneVpn(){
         if(PhoneVpnService.stopping){render();return;}
-        if(pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting){pendingPhoneVpn=false;PhoneVpnService.stop(this);if(Edition.ROOT && (ProxyService.running||ProxyService.starting))send(ProxyService.STOP);render();return;}
+        if(pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting || vpnPermissionPending || vpnServiceRequestedAt>0){pendingPhoneVpn=false;vpnPermissionPending=false;vpnServiceRequestedAt=0;PhoneVpnService.stop(this);if(Edition.ROOT && (ProxyService.running||ProxyService.starting))send(ProxyService.STOP);render();return;}
         if(!ProxyService.running && !ProxyService.starting){if(!saveAndValidate())return;if(Edition.ROOT)prefs.edit().putBoolean("mtproto_enabled",false).apply();notificationPermission();send(ProxyService.START);}
         pendingPhoneVpn=true;pendingPhoneVpnSince=SystemClock.elapsedRealtime();maybeStartPhoneVpn();render();
     }
     private void maybeStartPhoneVpn(){
+        if(vpnServiceRequestedAt>0 && (PhoneVpnService.running||PhoneVpnService.starting||PhoneVpnService.stopping))vpnServiceRequestedAt=0;
+        if(vpnServiceRequestedAt>0&&SystemClock.elapsedRealtime()-vpnServiceRequestedAt>10000){vpnServiceRequestedAt=0;stopIdleRootProxy();toast("VPN не запустился. Проверьте журнал.");}
         if(!pendingPhoneVpn || PhoneVpnService.stopping)return;
         if(PhoneVpnService.running || PhoneVpnService.starting){pendingPhoneVpn=false;return;}
-        if(ProxyService.running){if(!hasWindowFocus())return;pendingPhoneVpn=false;try{Intent permission=android.net.VpnService.prepare(this);if(permission!=null)startActivityForResult(permission,41);else startPhoneVpnService();}catch(Exception e){toast("Не удалось запросить VPN: "+e.getMessage());}return;}
+        if(ProxyService.running){if(!hasWindowFocus())return;pendingPhoneVpn=false;try{Intent permission=android.net.VpnService.prepare(this);if(permission!=null){vpnPermissionPending=true;startActivityForResult(permission,41);}else startPhoneVpnService();}catch(Exception e){vpnPermissionPending=false;stopIdleRootProxy();toast("Не удалось запросить VPN: "+e.getMessage());}return;}
         long elapsed=SystemClock.elapsedRealtime()-pendingPhoneVpnSince;
-        if(!ProxyService.starting && elapsed>1800){pendingPhoneVpn=false;toast(ProxyService.error.isEmpty()?"VPN не включён: прокси не запустился.":ProxyService.error);}
+        if(!ProxyService.starting && elapsed>1800){pendingPhoneVpn=false;stopIdleRootProxy();toast(ProxyService.error.isEmpty()?"VPN не включён: прокси не запустился.":ProxyService.error);}
         else if(elapsed>210000){pendingPhoneVpn=false;send(ProxyService.STOP);toast("Запуск превысил лимит времени. Проверьте журнал.");}
     }
-    private void startPhoneVpnService(){if(!ProxyService.running){toast("Сначала запустите основной прокси");return;}try{startForegroundService(new Intent(this,PhoneVpnService.class));}catch(Exception e){toast("Не удалось включить VPN: "+e.getMessage());}}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==41){if(result==RESULT_OK)startPhoneVpnService();else toast("Android не выдал разрешение на VPN");}else if(request==42&&result==RESULT_OK&&data!=null&&data.getData()!=null){Uri uri=data.getData();new Thread(()->{try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new java.io.IOException("Нет доступа к файлу");out.write(ProxyService.filteredLogs(0,"").getBytes(java.nio.charset.StandardCharsets.UTF_8));runOnUiThread(()->toast("Журнал сохранён в TXT"));}catch(Exception e){runOnUiThread(()->toast("Ошибка сохранения: "+e.getMessage()));}},"journal-export").start();}}
-    @Override protected void onSaveInstanceState(Bundle state){state.putInt("page",currentPage);state.putBoolean("pendingPhoneVpn",pendingPhoneVpn);state.putLong("pendingPhoneVpnSince",pendingPhoneVpnSince);super.onSaveInstanceState(state);}
+    private void stopIdleRootProxy(){if(Edition.ROOT&&!ProxyService.mtgRunning&&!ProxyService.mtgStarting&&!ProxyService.hotspotOn&&!ProxyService.hotspotPending&&(ProxyService.running||ProxyService.starting))send(ProxyService.STOP);}
+    private void startPhoneVpnService(){if(!ProxyService.running){toast("Сначала запустите основной прокси");return;}vpnServiceRequestedAt=SystemClock.elapsedRealtime();try{startForegroundService(new Intent(this,PhoneVpnService.class));}catch(Exception e){vpnServiceRequestedAt=0;stopIdleRootProxy();toast("Не удалось включить VPN: "+e.getMessage());}}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==41){boolean wanted=vpnPermissionPending;vpnPermissionPending=false;if(result==RESULT_OK&&wanted)startPhoneVpnService();else{stopIdleRootProxy();if(result!=RESULT_OK)toast("Android не выдал разрешение на VPN");}}else if(request==42&&result==RESULT_OK&&data!=null&&data.getData()!=null){Uri uri=data.getData();new Thread(()->{try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new java.io.IOException("Нет доступа к файлу");out.write(ProxyService.filteredLogs(0,"").getBytes(java.nio.charset.StandardCharsets.UTF_8));runOnUiThread(()->toast("Журнал сохранён в TXT"));}catch(Exception e){runOnUiThread(()->toast("Ошибка сохранения: "+e.getMessage()));}},"journal-export").start();}}
+    @Override protected void onSaveInstanceState(Bundle state){state.putInt("page",currentPage);state.putBoolean("pendingPhoneVpn",pendingPhoneVpn);state.putLong("pendingPhoneVpnSince",pendingPhoneVpnSince);state.putBoolean("vpnPermissionPending",vpnPermissionPending);state.putLong("vpnServiceRequestedAt",vpnServiceRequestedAt);super.onSaveInstanceState(state);}
     private void toggleMTProto(){
         if(ProxyService.mtgRunning || ProxyService.mtgStarting){prefs.edit().putBoolean("mtproto_enabled",false).apply();send(ProxyService.MT_STOP);return;}
         try {
@@ -681,7 +690,7 @@ public class MainActivity extends Activity {
         Button header=button("",false);header.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         boolean open=collapsedSections.containsKey(key)?!collapsedSections.get(key):initiallyOpen;
         target.setVisibility(open?View.VISIBLE:View.GONE);header.setText((open?"⌄  ":"›  ")+label);
-        LinearLayout parent=(LinearLayout)target.getParent();parent.addView(header,parent.indexOfChild(target),new LinearLayout.LayoutParams(-1,dp(48)));
+        LinearLayout parent=(LinearLayout)target.getParent();LinearLayout.LayoutParams foldLp=new LinearLayout.LayoutParams(-1,dp(48));foldLp.topMargin=dp(8);foldLp.bottomMargin=dp(6);parent.addView(header,parent.indexOfChild(target),foldLp);
         header.setOnClickListener(v->{boolean next=target.getVisibility()!=View.VISIBLE;collapsedSections.put(key,!next);target.setVisibility(next?View.VISIBLE:View.GONE);header.setText((next?"⌄  ":"›  ")+label);if(next&&android.animation.ValueAnimator.areAnimatorsEnabled()){target.setAlpha(0);target.setTranslationY(-dp(5));target.animate().alpha(1).translationY(0).setDuration(180).start();}});
     }
     private void renderInlineServers(){
@@ -879,15 +888,16 @@ public class MainActivity extends Activity {
         emptyDevices.setVisibility(list.isEmpty()?View.VISIBLE:View.GONE);
     }
     private void render(){
+        if(geoFilesStatus!=null&&currentPage==3){StringBuilder geo=new StringBuilder();for(String name:new String[]{"geoip","geosite"}){java.io.File f=new java.io.File(new java.io.File(getFilesDir(),"happ-geo"),name+".dat");if(geo.length()>0)geo.append("\n");geo.append(name.toUpperCase(Locale.ROOT)).append(" · ").append(f.isFile()?deviceBytes(f.length())+" · "+new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.ROOT).format(new Date(f.lastModified())):"не загружен");}setDeviceText(geoFilesStatus,geo.toString());}
         renderDevices();
         if(rootShareInfo!=null)rootShareInfo.setText(RootShare.status);
         if(state==null)return;
         if(mtQrDialog!=null && mtQrDialog.isShowing())try{if(!ProxyService.mtgRunning || !mtQrIdentity.equals(MTProtoConfig.link(chosenIp(),ProxyService.mtgPort,ProxyService.mtgSecret)))mtQrDialog.dismiss();}catch(Exception ignored){mtQrDialog.dismiss();}
         boolean active=ProxyService.running || ProxyService.starting;
         state.setText(ProxyService.running?"Прокси включён":ProxyService.starting?"Запускается…":"Прокси выключен");telegramQuick.setText(ProxyService.mtgRunning?"MTProto включён":ProxyService.mtgStarting?"Запускается…":"MTProto выключен");
-        int connectionMode=PhoneVpnService.stopping?3:PhoneVpnService.running?2:(pendingPhoneVpn || PhoneVpnService.starting)?1:0;
-        syncSwitch(vpnHome,0,pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting,!PhoneVpnService.stopping);syncSwitch(proxyHome,1,active,true);syncSwitch(mtHome,2,ProxyService.mtgRunning || ProxyService.mtgStarting,!ProxyService.starting);
-        connectionControl.state(connectionMode);connectionControl.setEnabled(connectionMode!=3 && vpnHome.isEnabled());
+        int connectionMode=PhoneVpnService.stopping?3:PhoneVpnService.running?2:(pendingPhoneVpn || PhoneVpnService.starting || vpnPermissionPending || vpnServiceRequestedAt>0)?1:0;
+        syncSwitch(vpnHome,0,pendingPhoneVpn || PhoneVpnService.running || PhoneVpnService.starting || vpnPermissionPending || vpnServiceRequestedAt>0,!PhoneVpnService.stopping);syncSwitch(proxyHome,1,active,true);syncSwitch(mtHome,2,ProxyService.mtgRunning || ProxyService.mtgStarting,!ProxyService.starting);
+        connectionControl.state(connectionMode);connectionControl.elapsed(PhoneVpnService.connectedSince);connectionControl.setEnabled(connectionMode!=3 && vpnHome.isEnabled());
         connectionTitle.setText(connectionMode==2?"Подключён":connectionMode==1?"Подключение…":connectionMode==3?"Отключение…":"Не подключён");
         connectionSubtitle.setText(connectionMode==2?"Нажмите для отключения":connectionMode==1?(ProxyService.starting?ProxyService.status:"Устанавливаем соединение"):connectionMode==3?"Завершаем соединение":!ProxyService.error.isEmpty()?ProxyService.error:PhoneVpnService.status.startsWith("Ошибка")?PhoneVpnService.status:"Нажмите для подключения");
         compatibleVpn.setEnabled(!PhoneVpnService.running && !PhoneVpnService.starting && !PhoneVpnService.stopping && !pendingPhoneVpn);
@@ -927,6 +937,160 @@ public class MainActivity extends Activity {
         ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Данные прокси",value);
         if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Данные подключения скопированы");
     }
+    private long releaseCheckedAt;
+    private int releaseRequest;
+    private ReleaseCheck pendingRelease;
+    private String dismissedRelease = "";
+
+    @Override protected void onStart() {
+        super.onStart();
+        long now = SystemClock.elapsedRealtime();
+        if (releaseCheckedAt == 0 || now - releaseCheckedAt >= 60000) checkRelease(false);
+    }
+
+    private void checkRelease(boolean manual) {
+        releaseCheckedAt = SystemClock.elapsedRealtime();
+        final int request = ++releaseRequest;
+        new Thread(() -> {
+            try {
+                ReleaseCheck release = ReleaseCheck.latest(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (request != releaseRequest || isFinishing() || isDestroyed()) return;
+                    if (manual) dismissedRelease = "";
+                    pendingRelease = release;
+                    if (release != null) showPendingRelease();
+                    else if (manual) toast("Для вашей версии нового APK нет");
+                });
+            } catch (Exception e) {
+                if (manual) runOnUiThread(() -> {
+                    if (request == releaseRequest && !isDestroyed() && !isFinishing()) toast(e.getLocalizedMessage());
+                });
+            }
+        }, "github-release-check").start();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) showPendingRelease();
+    }
+
+    private void showPendingRelease() {
+        ReleaseCheck release = pendingRelease;
+        if (release == null || !hasWindowFocus() || isFinishing() || isDestroyed()) return;
+        pendingRelease = null;
+        if (release.version.equals(dismissedRelease)) return;
+        dismissedRelease = release.version;
+        new AlertDialog.Builder(this).setTitle("Доступно обновление")
+            .setMessage("Колпак " + (Edition.ROOT ? "ROOT" : "Standard") + " · версия " + release.version)
+            .setNegativeButton("Назад", null)
+            .setPositiveButton("Обновить", (dialog, which) -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(release.url))); }
+                catch (ActivityNotFoundException e) { toast("Нет приложения для открытия GitHub"); }
+            }).show();
+    }
+
+    private void addReleaseSettings(LinearLayout page) {
+        LinearLayout panel = card(page, "", "Обновления приложения");
+        Button check = button("Проверить", false), access = button("Доступ к GitHub", false);
+        pair(panel, check, access);
+        check.setOnClickListener(v -> checkRelease(true));
+        access.setOnClickListener(v -> {
+            LinearLayout body = column();
+            body.setPadding(dp(20),dp(8),dp(20),0);
+            body.addView(text("Для приватных релизов нужен личный fine-grained токен с правом Contents: Read-only для ColpakProxyShare. Для скачивания войдите в GitHub в браузере.",13,MUTED));
+            EditText token = field(body,"Токен GitHub","", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            token.setSaveEnabled(false);
+            token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Доступ к релизам").setView(body)
+                .setNegativeButton("Назад",null).setNeutralButton("Удалить доступ",(d,w) -> {
+                    try { ReleaseCheck.saveToken(this,""); ++releaseRequest; pendingRelease=null; toast("Токен удалён"); }
+                    catch (Exception e) { toast("Не удалось удалить токен"); }
+                }).setPositiveButton("Сохранить",null).create();
+            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b -> {
+                String value = token.getText().toString().trim();
+                if (value.isEmpty()) { token.setError("Введите токен"); return; }
+                try { ReleaseCheck.saveToken(this,value); dialog.dismiss(); checkRelease(true); }
+                catch (Exception e) { token.setError("Не удалось сохранить токен. Проверьте формат."); }
+            }));
+            dialog.show();
+        });
+    }
+
+    private void addAdBlockSettings(LinearLayout page) {
+        LinearLayout panel = card(page, "", "Блокировка рекламы");
+        Switch enabled = new Switch(this);
+        enabled.setText("Реклама и трекеры");
+        enabled.setTextColor(INK);
+        enabled.setMinHeight(dp(48));
+        enabled.setChecked(prefs.getBoolean(AdBlock.ENABLED, false));
+        panel.addView(enabled);
+        TextView info = text(adBlockSummary(), 13, MUTED);
+        panel.addView(info);
+        Button update = button("Обновить список", false);
+        Button allow = button("Исключения", false);
+        pair(panel, update, allow);
+        Runnable download = () -> {
+            boolean first = prefs.getInt("adblock_count", 0) == 0;
+            update.setEnabled(false);
+            enabled.setEnabled(false);
+            info.setText("Скачивание списка…");
+            new Thread(() -> {
+                try {
+                    int count = AdBlock.update(getApplicationContext());
+                    prefs.edit().putInt("adblock_count", count).apply();
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        if (first && enabled.isChecked()) prefs.edit().putBoolean(AdBlock.ENABLED, true).apply();
+                        info.setText(adBlockSummary());
+                        toast("Список обновлён. Правила применятся при подключении.");
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        if (first) enabled.setChecked(false);
+                        info.setText(adBlockSummary());
+                        toast("Ошибка скачивания: " + e.getMessage());
+                    });
+                } finally {
+                    runOnUiThread(() -> { if (!isDestroyed()) { update.setEnabled(true); enabled.setEnabled(true); } });
+                }
+            }, "adblock-update").start();
+        };
+        update.setOnClickListener(v -> download.run());
+        enabled.setOnCheckedChangeListener((v, on) -> {
+            if (on && prefs.getInt("adblock_count", 0) == 0) download.run();
+            else prefs.edit().putBoolean(AdBlock.ENABLED, on).apply();
+        });
+        allow.setOnClickListener(v -> {
+            LinearLayout body = column();
+            body.setPadding(dp(20),dp(8),dp(20),0);
+            Set<String> saved = new TreeSet<>(prefs.getStringSet(AdBlock.ALLOW, Collections.emptySet()));
+            EditText input = field(body, "По одному домену в строке", android.text.TextUtils.join("\n", saved),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            input.setSingleLine(false);
+            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Исключения с поддоменами").setView(body)
+                .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create();
+            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b -> {
+                Set<String> domains = new TreeSet<>();
+                for (String token : input.getText().toString().trim().split("[,;\\s]+")) {
+                    if (token.isEmpty()) continue;
+                    String domain = AdBlock.host(token.startsWith("*.") ? token.substring(2) : token);
+                    if (domain.isEmpty()) { input.setError("Проверьте домен: " + token); return; }
+                    domains.add(domain);
+                }
+                prefs.edit().putStringSet(AdBlock.ALLOW, domains).apply();
+                dialog.dismiss();
+            }));
+            dialog.show();
+        });
+    }
+
+    private String adBlockSummary() {
+        int count = prefs.getInt("adblock_count", 0);
+        return "Peter Lowe · uBlock Origin" + (count > 0 ? " · доменов: " + count : "") +
+            "\nИзменения применяются при следующем подключении.";
+    }
+
     private void toast(String value){Toast.makeText(this,value==null?"Ошибка":value,Toast.LENGTH_LONG).show();}
     private boolean setRecentsVisibility(boolean visible) {
         ActivityManager manager=getSystemService(ActivityManager.class);
