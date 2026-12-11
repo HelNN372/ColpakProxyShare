@@ -144,12 +144,27 @@ public class PhoneVpnService extends VpnService {
             if(current.cancelled)return;
             String name="colpak.vpn."+UUID.randomUUID();listener=new LocalServerSocket(name);
             java.util.List<String> domains=java.util.Collections.emptyList();
-            if(Edition.ROOT && !ProxyService.activeHapp && preferences.getBoolean("root_direct_ru",true)){
+            if(!ProxyService.activeHapp && (Edition.ROOT ? preferences.getBoolean("root_direct_ru",true) : preferences.getBoolean(PacServer.BYPASS_RU,false))){
                 String list=PacServer.normalizeDomains("ru,su,xn--p1ai,"+preferences.getString(PacServer.BYPASS_CUSTOM,""));
                 domains=java.util.Arrays.asList(list.split(","));
                 ProxyService.diagnostic("Root: прямые домены для клиентов: "+list);
             }
-            org.json.JSONObject routingConfig=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains);
+            java.util.List<String> systemDns=new java.util.ArrayList<>();
+            ConnectivityManager connectivity=getSystemService(ConnectivityManager.class);
+            Network underlying=null;
+            for(Network network:connectivity.getAllNetworks()){
+                NetworkCapabilities caps=connectivity.getNetworkCapabilities(network);
+                if(caps==null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN))continue;
+                LinkProperties properties=connectivity.getLinkProperties(network);
+                if(properties==null)continue;
+                for(java.net.InetAddress address:properties.getDnsServers()){
+                    if(address instanceof java.net.Inet4Address)systemDns.add(address.getHostAddress());
+                }
+                if(!systemDns.isEmpty()){underlying=network;break;}
+            }
+            if(underlying!=null)setUnderlyingNetworks(new Network[]{underlying});
+            ProxyService.diagnostic("DNS исключений: "+systemDns);
+            org.json.JSONObject routingConfig=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains,systemDns);
             AdBlock.apply(this,preferences,routingConfig,false);
             String config=routingConfig.toString();
             try(FileOutputStream output=openFileOutput(configName,MODE_PRIVATE)){output.write(config.getBytes(StandardCharsets.UTF_8));}

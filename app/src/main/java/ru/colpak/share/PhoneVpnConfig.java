@@ -16,6 +16,9 @@ public final class PhoneVpnConfig {
         return build(port,authenticate,user,password,compatible,allowUdp443,Collections.emptyList());
     }
     public static JSONObject build(int port,boolean authenticate,String user,String password,boolean compatible,boolean allowUdp443,List<String> directDomains)throws Exception {
+        return build(port,authenticate,user,password,compatible,allowUdp443,directDomains,Collections.emptyList());
+    }
+    public static JSONObject build(int port,boolean authenticate,String user,String password,boolean compatible,boolean allowUdp443,List<String> directDomains,List<String> systemDns)throws Exception {
         if(port<1024 || port>65535)throw new IllegalArgumentException("Некорректный порт локального SOCKS5");
         JSONObject socks=new JSONObject().put("type","socks").put("tag","shared-proxy").put("server","127.0.0.1").put("server_port",port).put("version","5");
         if(authenticate){if(user.isEmpty() || password.isEmpty())throw new IllegalArgumentException("Не заданы данные SOCKS5");socks.put("username",user).put("password",password);}
@@ -25,12 +28,22 @@ public final class PhoneVpnConfig {
             .put("inbounds",new JSONArray().put(tun)).put("outbounds",new JSONArray().put(socks))
             .put("route",new JSONObject().put("final","shared-proxy"));
         JSONArray rules=new JSONArray();
-        if(compatible){
+        if(compatible || !directDomains.isEmpty()){
             JSONObject dns=new JSONObject().put("servers",new JSONArray().put(new JSONObject().put("type","tcp").put("tag","vpn-dns").put("server","9.9.9.9").put("server_port",53).put("detour","shared-proxy")))
                 .put("final","vpn-dns").put("strategy","ipv4_only")
                 .put("rules",new JSONArray().put(new JSONObject().put("query_type",new JSONArray().put("AAAA").put("HTTPS")).put("action","predefined").put("rcode","NOERROR")));
             rules.put(new JSONObject().put("port",53).put("action","hijack-dns"))
                 .put(new JSONObject().put("ip_version",6).put("action","reject").put("no_drop",true));
+            if(!directDomains.isEmpty() && !systemDns.isEmpty()){
+                JSONArray servers=dns.getJSONArray("servers");
+                for(int i=0;i<systemDns.size();i++)servers.put(new JSONObject().put("type","udp").put("tag","system-dns-"+i).put("server",systemDns.get(i)).put("server_port",53).put("detour","root-direct"));
+                JSONArray exactDns=new JSONArray(),suffixDns=new JSONArray();
+                for(String domain:directDomains){exactDns.put(domain);suffixDns.put("."+domain);}
+                JSONArray dnsRules=new JSONArray().put(new JSONObject().put("domain",exactDns).put("domain_suffix",suffixDns).put("action","route").put("server","system-dns-0"));
+                JSONArray oldDnsRules=dns.getJSONArray("rules");
+                for(int i=0;i<oldDnsRules.length();i++)dnsRules.put(oldDnsRules.get(i));
+                dns.put("rules",dnsRules).put("independent_cache",true).put("reverse_mapping",true);
+            }
             config.put("dns",dns);
         }
         if(!allowUdp443){
@@ -43,7 +56,6 @@ public final class PhoneVpnConfig {
             // Only forwarded hotspot sources, not the handset's own tunnel addresses.
             rules.put(new JSONObject().put("action","sniff").put("timeout","300ms"));
             JSONArray match=new JSONArray()
-                .put(new JSONObject().put("source_ip_cidr",new JSONArray().put("172.19.0.2/32").put("fdfe:dcba:9876::2/128")).put("invert",true))
                 .put(new JSONObject().put("domain",exact).put("domain_suffix",suffix));
             rules.put(new JSONObject().put("type","logical").put("mode","and").put("rules",match).put("action","route").put("outbound","root-direct"));
         }
