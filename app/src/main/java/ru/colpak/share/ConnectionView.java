@@ -30,12 +30,13 @@ public final class ConnectionView extends View {
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f,s=Math.min(getWidth(),getHeight())/2f;
         if(s<=0)return;
-        int accent=mode==2?0xffa9d6c3:mode==1||mode==3?0xffd7bf84:0xffa7b4bb;
-        p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setColor(mode==2?0xff243931:0xff273136);c.drawCircle(x,y,s*.87f,p);
+        int accent=mode==2?0xffA0F0D1:mode==1||mode==3?0xffd7bf84:0xffA2AFC2;
+        p.setShader(null);p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setColor(mode==2?0xff23443E:0xff253246);c.drawCircle(x,y,s*.87f,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(s*.018f);p.setColor(0xff385369);c.drawCircle(x,y,s*.97f,p);c.drawCircle(x,y,s*.92f,p);
         p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(s*.055f);p.setColor(accent);
         r.set(x-s*.78f,y-s*.78f,x+s*.78f,y+s*.78f);
         if(mode==1||mode==3)c.drawArc(r,phase*360-90,95,false,p);
-        else if(mode==2)c.drawCircle(x,y,s*.78f,p);
+        else if(mode==2){c.drawCircle(x,y,s*.78f,p);p.setColor(0x44A0F0D1);p.setStrokeWidth(s*.12f);c.drawCircle(x,y,s*.70f,p);p.setColor(accent);}
         p.setStrokeWidth(s*.065f);float a=s*.28f;r.set(x-a,y-a,x+a,y+a);c.drawArc(r,-48,276,false,p);c.drawLine(x,y-s*.37f,x,y-s*.02f,p);
     }
 }
