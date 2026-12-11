@@ -227,6 +227,7 @@ public class MainActivity extends Activity {
         Button mtSettings=button("Настроить порт",false);addButton(mtCard,mtSettings);mtSettings.setOnClickListener(v->showPage(3,true));
         explain(mtCard,"Как подключить Telegram","На другом устройстве откройте ссылку и подтвердите подключение MTProto-прокси. На iPhone разрешите Telegram доступ к локальной сети. HTTP/SOCKS5 продолжит работать на своём порту.");
 
+        addReleaseSettings(pages.get(3));
         addAdBlockSettings(pages.get(3));
         LinearLayout geoCard=card(pages.get(3),"","Геофайлы");geoFilesStatus=text("",13,MUTED);geoCard.addView(geoFilesStatus);geoCard.addView(text("GeoIP и GeoSite обновляются при подключении поддерживаемого профиля Happ.",12,MUTED));
         LinearLayout stabilityCard=card(pages.get(3),"","Совместимость VPN");
@@ -936,6 +937,85 @@ public class MainActivity extends Activity {
         ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Данные прокси",value);
         if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Данные подключения скопированы");
     }
+    private long releaseCheckedAt;
+    private int releaseRequest;
+    private ReleaseCheck pendingRelease;
+    private String dismissedRelease = "";
+
+    @Override protected void onStart() {
+        super.onStart();
+        long now = SystemClock.elapsedRealtime();
+        if (releaseCheckedAt == 0 || now - releaseCheckedAt >= 60000) checkRelease(false);
+    }
+
+    private void checkRelease(boolean manual) {
+        releaseCheckedAt = SystemClock.elapsedRealtime();
+        final int request = ++releaseRequest;
+        new Thread(() -> {
+            try {
+                ReleaseCheck release = ReleaseCheck.latest(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (request != releaseRequest || isFinishing() || isDestroyed()) return;
+                    if (manual) dismissedRelease = "";
+                    pendingRelease = release;
+                    if (release != null) showPendingRelease();
+                    else if (manual) toast("Для вашей версии нового APK нет");
+                });
+            } catch (Exception e) {
+                if (manual) runOnUiThread(() -> {
+                    if (request == releaseRequest && !isDestroyed() && !isFinishing()) toast(e.getLocalizedMessage());
+                });
+            }
+        }, "github-release-check").start();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) showPendingRelease();
+    }
+
+    private void showPendingRelease() {
+        ReleaseCheck release = pendingRelease;
+        if (release == null || !hasWindowFocus() || isFinishing() || isDestroyed()) return;
+        pendingRelease = null;
+        if (release.version.equals(dismissedRelease)) return;
+        dismissedRelease = release.version;
+        new AlertDialog.Builder(this).setTitle("Доступно обновление")
+            .setMessage("Колпак " + (Edition.ROOT ? "ROOT" : "Standard") + " · версия " + release.version)
+            .setNegativeButton("Назад", null)
+            .setPositiveButton("Обновить", (dialog, which) -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(release.url))); }
+                catch (ActivityNotFoundException e) { toast("Нет приложения для открытия GitHub"); }
+            }).show();
+    }
+
+    private void addReleaseSettings(LinearLayout page) {
+        LinearLayout panel = card(page, "", "Обновления приложения");
+        Button check = button("Проверить", false), access = button("Доступ к GitHub", false);
+        pair(panel, check, access);
+        check.setOnClickListener(v -> checkRelease(true));
+        access.setOnClickListener(v -> {
+            LinearLayout body = column();
+            body.setPadding(dp(20),dp(8),dp(20),0);
+            body.addView(text("Для приватных релизов нужен личный fine-grained токен с правом Contents: Read-only для ColpakProxyShare. Для скачивания войдите в GitHub в браузере.",13,MUTED));
+            EditText token = field(body,"Токен GitHub","", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            token.setSaveEnabled(false);
+            token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Доступ к релизам").setView(body)
+                .setNegativeButton("Назад",null).setNeutralButton("Удалить доступ",(d,w) -> {
+                    try { ReleaseCheck.saveToken(this,""); ++releaseRequest; pendingRelease=null; toast("Токен удалён"); }
+                    catch (Exception e) { toast("Не удалось удалить токен"); }
+                }).setPositiveButton("Сохранить",null).create();
+            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b -> {
+                String value = token.getText().toString().trim();
+                if (value.isEmpty()) { token.setError("Введите токен"); return; }
+                try { ReleaseCheck.saveToken(this,value); dialog.dismiss(); checkRelease(true); }
+                catch (Exception e) { token.setError("Не удалось сохранить токен. Проверьте формат."); }
+            }));
+            dialog.show();
+        });
+    }
+
     private void addAdBlockSettings(LinearLayout page) {
         LinearLayout panel = card(page, "", "Блокировка рекламы");
         Switch enabled = new Switch(this);
