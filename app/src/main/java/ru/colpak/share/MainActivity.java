@@ -996,8 +996,7 @@ public class MainActivity extends Activity {
             .setMessage("Колпак " + (Edition.ROOT ? "ROOT" : "Standard") + " · версия " + release.version)
             .setNegativeButton("Назад", null)
             .setPositiveButton("Обновить", (dialog, which) -> {
-                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(release.url))); }
-                catch (ActivityNotFoundException e) { toast("Нет приложения для открытия GitHub"); }
+                ApkUpdate.start(this, release);
             }).show();
     }
 
