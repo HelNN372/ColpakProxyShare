@@ -244,6 +244,7 @@ public class ProxyService extends Service {
                 HappRouting.apply(config,happ);activeHapp=true;
                 log("Happ: профиль маршрутизации применён к Xray");
             }else if(happ!=null)log("Happ: правила поддерживаются только при основном ядре Xray (VLESS)");
+            AdBlock.apply(this,p,config,useXray);
             File file=new File(getFilesDir(),"active.json");
             try(FileOutputStream out=openFileOutput("active.json",MODE_PRIVATE)) { out.write(config.toString().getBytes(StandardCharsets.UTF_8)); }
             File binary=new File(getApplicationInfo().nativeLibraryDir,useXray?"libxray.so":"libsingbox.so");

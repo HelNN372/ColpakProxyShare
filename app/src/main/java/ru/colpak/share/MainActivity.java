@@ -227,6 +227,7 @@ public class MainActivity extends Activity {
         Button mtSettings=button("Настроить порт",false);addButton(mtCard,mtSettings);mtSettings.setOnClickListener(v->showPage(3,true));
         explain(mtCard,"Как подключить Telegram","На другом устройстве откройте ссылку и подтвердите подключение MTProto-прокси. На iPhone разрешите Telegram доступ к локальной сети. HTTP/SOCKS5 продолжит работать на своём порту.");
 
+        addAdBlockSettings(pages.get(3));
         LinearLayout geoCard=card(pages.get(3),"","Геофайлы");geoFilesStatus=text("",13,MUTED);geoCard.addView(geoFilesStatus);geoCard.addView(text("GeoIP и GeoSite обновляются при подключении поддерживаемого профиля Happ.",12,MUTED));
         LinearLayout stabilityCard=card(pages.get(3),"","Совместимость VPN");
         compatibleVpn=new Switch(this);compatibleVpn.setText("Совместимый режим IPv4");compatibleVpn.setTextSize(14);compatibleVpn.setTextColor(INK);compatibleVpn.setMinHeight(dp(48));compatibleVpn.setChecked(prefs.getBoolean("vpn_compatible",true));stabilityCard.addView(compatibleVpn);
@@ -935,6 +936,81 @@ public class MainActivity extends Activity {
         ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=ClipData.newPlainText("Данные прокси",value);
         if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}c.setPrimaryClip(clip);toast("Данные подключения скопированы");
     }
+    private void addAdBlockSettings(LinearLayout page) {
+        LinearLayout panel = card(page, "", "Блокировка рекламы");
+        Switch enabled = new Switch(this);
+        enabled.setText("Реклама и трекеры");
+        enabled.setTextColor(INK);
+        enabled.setMinHeight(dp(48));
+        enabled.setChecked(prefs.getBoolean(AdBlock.ENABLED, false));
+        panel.addView(enabled);
+        TextView info = text(adBlockSummary(), 13, MUTED);
+        panel.addView(info);
+        Button update = button("Обновить список", false);
+        Button allow = button("Исключения", false);
+        pair(panel, update, allow);
+        Runnable download = () -> {
+            boolean first = prefs.getInt("adblock_count", 0) == 0;
+            update.setEnabled(false);
+            enabled.setEnabled(false);
+            info.setText("Скачивание списка…");
+            new Thread(() -> {
+                try {
+                    int count = AdBlock.update(getApplicationContext());
+                    prefs.edit().putInt("adblock_count", count).apply();
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        if (first && enabled.isChecked()) prefs.edit().putBoolean(AdBlock.ENABLED, true).apply();
+                        info.setText(adBlockSummary());
+                        toast("Список обновлён. Правила применятся при подключении.");
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        if (first) enabled.setChecked(false);
+                        info.setText(adBlockSummary());
+                        toast("Ошибка скачивания: " + e.getMessage());
+                    });
+                } finally {
+                    runOnUiThread(() -> { if (!isDestroyed()) { update.setEnabled(true); enabled.setEnabled(true); } });
+                }
+            }, "adblock-update").start();
+        };
+        update.setOnClickListener(v -> download.run());
+        enabled.setOnCheckedChangeListener((v, on) -> {
+            if (on && prefs.getInt("adblock_count", 0) == 0) download.run();
+            else prefs.edit().putBoolean(AdBlock.ENABLED, on).apply();
+        });
+        allow.setOnClickListener(v -> {
+            LinearLayout body = column();
+            body.setPadding(dp(20),dp(8),dp(20),0);
+            Set<String> saved = new TreeSet<>(prefs.getStringSet(AdBlock.ALLOW, Collections.emptySet()));
+            EditText input = field(body, "По одному домену в строке", android.text.TextUtils.join("\n", saved),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            input.setSingleLine(false);
+            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Исключения с поддоменами").setView(body)
+                .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create();
+            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b -> {
+                Set<String> domains = new TreeSet<>();
+                for (String token : input.getText().toString().trim().split("[,;\\s]+")) {
+                    if (token.isEmpty()) continue;
+                    String domain = AdBlock.host(token.startsWith("*.") ? token.substring(2) : token);
+                    if (domain.isEmpty()) { input.setError("Проверьте домен: " + token); return; }
+                    domains.add(domain);
+                }
+                prefs.edit().putStringSet(AdBlock.ALLOW, domains).apply();
+                dialog.dismiss();
+            }));
+            dialog.show();
+        });
+    }
+
+    private String adBlockSummary() {
+        int count = prefs.getInt("adblock_count", 0);
+        return "Peter Lowe · uBlock Origin" + (count > 0 ? " · доменов: " + count : "") +
+            "\nИзменения применяются при следующем подключении.";
+    }
+
     private void toast(String value){Toast.makeText(this,value==null?"Ошибка":value,Toast.LENGTH_LONG).show();}
     private boolean setRecentsVisibility(boolean visible) {
         ActivityManager manager=getSystemService(ActivityManager.class);

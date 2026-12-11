@@ -149,7 +149,9 @@ public class PhoneVpnService extends VpnService {
                 domains=java.util.Arrays.asList(list.split(","));
                 ProxyService.diagnostic("Root: прямые домены для клиентов: "+list);
             }
-            String config=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains).toString();
+            org.json.JSONObject routingConfig=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains);
+            AdBlock.apply(this,preferences,routingConfig,false);
+            String config=routingConfig.toString();
             try(FileOutputStream output=openFileOutput(configName,MODE_PRIVATE)){output.write(config.getBytes(StandardCharsets.UTF_8));}
             File binary=new File(getApplicationInfo().nativeLibraryDir,"libsingbox.so");
             ProcessBuilder processBuilder=new ProcessBuilder(binary.getAbsolutePath(),"run","-c",new File(getFilesDir(),configName).getAbsolutePath()).directory(getFilesDir()).redirectErrorStream(true);
