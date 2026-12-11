@@ -13,6 +13,8 @@ public final class ConnectionView extends View {
     private ValueAnimator pulse;
     private float phase;
     private int mode=-1;
+    private long startedAt;
+    public void elapsed(long value){if(startedAt!=value)startedAt=value;invalidate();}
     private boolean foreground=true;
     public ConnectionView(Context c){super(c);setClickable(true);setFocusable(true);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);}
     public void state(int value){if(mode==value)return;mode=value;setContentDescription(value==2?"Выключить VPN на телефоне":value==1?"Отменить запуск VPN":value==3?"VPN выключается":"Включить VPN на телефоне");updateAnimation();invalidate();}
@@ -39,6 +41,8 @@ public final class ConnectionView extends View {
         double angle=phase*Math.PI*2-Math.PI/2;float ox=x+(float)Math.cos(angle)*s*.90f,oy=y+(float)Math.sin(angle)*s*.90f;
         p.setStyle(Paint.Style.FILL);p.setColor(accent);p.setAlpha(35);c.drawCircle(ox,oy,s*.085f,p);p.setAlpha(95);c.drawCircle(ox,oy,s*.055f,p);p.setAlpha(255);c.drawCircle(ox,oy,s*.032f,p);
         p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(s*.075f);p.setColor(accent);
-        float a=s*.27f;r.set(x-a,y-a,x+a,y+a);c.drawArc(r,-48,276,false,p);c.drawLine(x,y-s*.37f,x,y-s*.02f,p);
+        float cy=y-s*.23f,a=s*.18f;r.set(x-a,cy-a,x+a,cy+a);c.drawArc(r,-48,276,false,p);c.drawLine(x,cy-s*.25f,x,cy-s*.02f,p);
+        p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(s*.105f);c.drawText(mode==2?"ПОДКЛЮЧЁН":mode==1?"ПОДКЛЮЧЕНИЕ":mode==3?"ОТКЛЮЧЕНИЕ":"ВЫКЛЮЧЕН",x,y+s*.10f,p);
+        if(mode==2&&startedAt>0){long sec=Math.max(0,(android.os.SystemClock.elapsedRealtime()-startedAt)/1000);String time=String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);p.setColor(0xffF1F5FF);p.setTextSize(s*.19f);c.drawText(time,x,y+s*.35f,p);}
     }
 }
