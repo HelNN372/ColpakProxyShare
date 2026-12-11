@@ -59,4 +59,20 @@ with tempfile.TemporaryDirectory() as folder:
             assert "COLPAK_ROOT_EXIT=21" in result.stdout
             assert "-t nat -D PREROUTING -i ap_br_wlan0 -p udp" in commands
             assert "-t nat -D PREROUTING -i ap_br_wlan0 -p tcp" not in commands
+    # Android can pause the Java heartbeat while a client remains connected.
+    script_file = folder / "root-share.sh"
+    script_file.write_text(script)
+    with subprocess.Popen(["bash", str(script_file)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, env={**os.environ,
+                          "BASH_ENV": str(environment), "CALLS": str(calls), "FAIL_TCP": "0"}) as child:
+        assert child.stdout.readline().strip() == "COLPAK_READY"
+        try:
+            child.wait(timeout=6)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            raise AssertionError("A heartbeat delay removed active hotspot routes")
+        output, errors = child.communicate("refresh\n", timeout=5)
+        assert child.returncode == 0, errors
+        assert output.count("CP_END") >= 2, output
 print("PASS root startup and rollback after partial DNS failure")
