@@ -42,6 +42,8 @@ jobs:
           java -cp /tmp/colpak-tests ru.colpak.share.DeviceStatsTest
           javac -d /tmp/colpak-tests app/src/main/java/ru/colpak/share/RussianApps.java tests/RussianAppsTest.java
           java -cp /tmp/colpak-tests ru.colpak.share.RussianAppsTest
+      - name: Check root startup and rollback
+        run: python3 tests/root_share_startup.py
       - name: Build both signed APKs
         env:
           COLPAK_KEYSTORE_PASSWORD: ${{ secrets.COLPAK_KEYSTORE_PASSWORD }}
@@ -69,7 +71,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/colpak.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.27
+          name: ColpakProxyShare-2.0.28
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -78,5 +80,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.27 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
-          gh release create v2.0.27 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.27" --notes "DNS точки доступа по TCP и UDP через DNS сети телефона при включённых исключениях. Виртуальный DNS для Android VPN."
+          if gh release view v2.0.28 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
+          gh release create v2.0.28 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.28" --notes "ROOT-раздача: перенаправление DNS по адресу точки доступа без модуля addrtype. Сохранение stderr и кода завершения root-скрипта."

@@ -43,12 +43,16 @@ final class RootShare {
     private static void run(long token){
         Process child=null;
         try{
-            String ap=hotspot(),vpn=tun();
+            String ap=hotspot(),vpn=tun(),gateway=null;
+            for(InetAddress address:Collections.list(NetworkInterface.getByName(ap).getInetAddresses())){
+                if(address instanceof Inet4Address && address.isSiteLocalAddress()){gateway=address.getHostAddress();break;}
+            }
+            if(gateway==null)throw new IOException("IPv4-адрес точки доступа не найден");
             String tag="colpak-root-"+UUID.randomUUID().toString();
             synchronized(RootShare.class){if(token!=generation)return;devices.reset();ClientLimits.reset();refreshRequested.set(false);}
-            String script="AP="+ap+"; VPN="+vpn+"; T=29988; P=10500; TAG="+tag+"; r4=0; r6=0; t4=0; t6=0; fwd=0; rev=0; "+
+            String script="AP="+ap+"; VPN="+vpn+"; GATEWAY="+gateway+"; T=29988; P=10500; TAG="+tag+"; r4=0; r6=0; t4=0; t6=0; fwd=0; rev=0; "+
                 "dns_on="+(PhoneVpnService.handlesDns?"1":"0")+"; dns_udp=0; dns_tcp=0; "+
-                "gateway_dns(){ iptables -w 2 -t nat $1 PREROUTING -i $AP -p $2 --dport 53 -m addrtype --dst-type LOCAL -m comment --comment $TAG -j DNAT --to-destination "+PhoneVpnConfig.TUN_DNS+":53; }; "+
+                "gateway_dns(){ iptables -w 2 -t nat $1 PREROUTING -i $AP -p $2 --dport 53 -d $GATEWAY/32 -m comment --comment $TAG -j DNAT --to-destination "+PhoneVpnConfig.TUN_DNS+":53; }; "+
                 "qa=0; qv=0;\n" +
                 "qclean(){ for dev in \"$AP\" \"$VPN\"; do\n" +
                 "  [ \"$dev\" = \"$AP\" ] && own=$qa || own=$qv;\n" +
@@ -68,7 +72,7 @@ final class RootShare {
                 "R=CPLIM_${TAG##*-}; lim=0; lu=0; ld=0; policycleanup(){ qclean; [ \"$lu\" = 0 ] || iptables -w 2 -D tetherctrl_FORWARD -i \"$AP\" -o \"$VPN\" -j \"$R\"; [ \"$ld\" = 0 ] || iptables -w 2 -D tetherctrl_FORWARD -i \"$VPN\" -o \"$AP\" -j \"$R\"; if [ \"$lim\" = 1 ]; then iptables -w 2 -F \"$R\"; iptables -w 2 -X \"$R\"; fi; }; policyinit(){ iptables -w 2 -N \"$R\" || return 1; lim=1; iptables -w 2 -I tetherctrl_FORWARD 1 -i \"$AP\" -o \"$VPN\" -j \"$R\" || return 1; lu=1; iptables -w 2 -I tetherctrl_FORWARD 1 -i \"$VPN\" -o \"$AP\" -j \"$R\" || return 1; ld=1; }; policy(){ [ \"$lu$ld\" = 11 ] || { echo CP_POLICY_ERROR; return; }; iptables -w 2 -F \"$R\" || { echo CP_POLICY_ERROR; return; }; qclean; ok=1; idx=0; for entry in \"$@\"; do oldifs=\"$IFS\"; IFS=,; set -- $entry; IFS=\"$oldifs\"; [ \"$#\" = 4 ] || { ok=0; continue; }; addr=\"$1\"; block=\"$2\"; u=\"$3\"; d=\"$4\"; case \"$addr\" in *[!0-9.]*|'') ok=0; continue;; esac; case \"$u$d$block\" in *[!0-9]*) ok=0; continue;; esac; idx=$((idx+1)); if [ \"$block\" = 1 ]; then iptables -w 2 -A \"$R\" -i \"$AP\" -s \"$addr/32\" -j DROP && iptables -w 2 -A \"$R\" -o \"$AP\" -d \"$addr/32\" -j DROP || ok=0; else if [ \"$u\" -gt 0 ] && ! shape \"$VPN\" src \"$u\"; then iptables -w 2 -A \"$R\" -i \"$AP\" -s \"$addr/32\" -m hashlimit --hashlimit-above \"${u}kb/s\" --hashlimit-burst 64kb --hashlimit-mode srcip --hashlimit-name \"cpu${idx}\" -j DROP || ok=0; fi; if [ \"$d\" -gt 0 ] && ! shape \"$AP\" dst \"$d\"; then iptables -w 2 -A \"$R\" -o \"$AP\" -d \"$addr/32\" -m hashlimit --hashlimit-above \"${d}kb/s\" --hashlimit-burst 64kb --hashlimit-mode dstip --hashlimit-name \"cpd${idx}\" -j DROP || ok=0; fi; fi; done; if [ \"$ok\" = 1 ]; then echo CP_POLICY_OK; else echo CP_POLICY_ERROR; fi; }; "+
                 "C=CPSTAT_${TAG##*-}; stat=0; sujump=0; sdjump=0; seen=' '; n=0; tick=0; statcleanup(){ [ \"$sujump\" = 0 ] || iptables -w 2 -D tetherctrl_FORWARD -i \"$AP\" -o \"$VPN\" -j \"$C\"; [ \"$sdjump\" = 0 ] || iptables -w 2 -D tetherctrl_FORWARD -i \"$VPN\" -o \"$AP\" -j \"$C\"; if [ \"$stat\" = 1 ]; then iptables -w 2 -F \"$C\"; iptables -w 2 -X \"$C\"; fi; }; statinit(){ iptables -w 2 -N \"$C\" || return; stat=1; iptables -w 2 -I tetherctrl_FORWARD 1 -i \"$AP\" -o \"$VPN\" -j \"$C\" || return; sujump=1; iptables -w 2 -I tetherctrl_FORWARD 1 -i \"$VPN\" -o \"$AP\" -j \"$C\" || return; sdjump=1; }; sample(){ echo CP_BEGIN; ip -4 neigh show dev \"$AP\" | while read -r addr rest; do case \"$addr\" in *[!0-9.]*|'') continue;; esac; echo \"CP_NEIGH $addr $rest\"; done; for addr in $(ip -4 neigh show dev \"$AP\" | awk '/lladdr/ && !/FAILED|INCOMPLETE/ {print $1}'); do case \"$addr\" in *[!0-9.]*|'') continue;; esac; case \"$seen\" in *\" $addr \"*) continue;; esac; [ \"$n\" -lt 128 ] || break; if iptables -w 2 -A \"$C\" -i \"$AP\" -s \"$addr/32\" -j RETURN && iptables -w 2 -A \"$C\" -o \"$AP\" -d \"$addr/32\" -j RETURN; then seen=\"$seen$addr \"; n=$((n+1)); else iptables -w 2 -D \"$C\" -i \"$AP\" -s \"$addr/32\" -j RETURN 2>/dev/null; fi; done; if iptables -w 2 -C tetherctrl_FORWARD -i \"$AP\" -o \"$VPN\" -j \"$C\" && iptables -w 2 -C tetherctrl_FORWARD -i \"$VPN\" -o \"$AP\" -j \"$C\"; then iptables -w 2 -L \"$C\" -n -v -x | awk -v ap=\"$AP\" '$3==\"RETURN\" {if($6==ap) print \"CP_UP \"$8\" \"$2; else if($7==ap) print \"CP_DOWN \"$9\" \"$2}'; echo CP_END; else echo CP_ERROR; fi; }; "+
                 "cleanup(){ [ $dns_udp = 0 ] || gateway_dns -D udp; [ $dns_tcp = 0 ] || gateway_dns -D tcp; policycleanup; statcleanup; [ \"$rev\" = 0 ] || iptables -w 2 -D tetherctrl_FORWARD -i $VPN -o $AP -m conntrack --ctstate ESTABLISHED,RELATED -m comment --comment $TAG -j ACCEPT; [ \"$fwd\" = 0 ] || iptables -w 2 -D tetherctrl_FORWARD -i $AP -o $VPN -m comment --comment $TAG -j ACCEPT; [ \"$r4\" = 0 ] || ip -4 rule del pref $P iif $AP lookup $T; [ \"$r6\" = 0 ] || ip -6 rule del pref $P iif $AP lookup $T; [ \"$t4\" = 0 ] || ip -4 route del default dev $VPN table $T; [ \"$t6\" = 0 ] || ip -6 route del default dev $VPN table $T; }; "+
-                "trap cleanup EXIT; trap 'exit 1' HUP INT TERM; "+
+                "trap 'result=$?; [ $result = 0 ] || echo COLPAK_ROOT_EXIT=$result; cleanup' EXIT; trap 'exit 1' HUP INT TERM; "+
                 "[ \"$(id -u)\" = 0 ] || exit 11; "+
                 "[ -z \"$(ip -4 rule show | grep \"^$P:\")\" ] && [ -z \"$(ip -6 rule show | grep \"^$P:\")\" ] || exit 12; "+
                 "[ -z \"$(ip -4 route show table $T 2>/dev/null)\" ] && [ -z \"$(ip -6 route show table $T 2>/dev/null)\" ] || exit 13; "+
@@ -88,7 +92,20 @@ final class RootShare {
                 if(reader.ready()){String line=reader.readLine();if("COLPAK_READY".equals(line)){ready=true;break;}if(line!=null&&!devices.accept(line))ProxyService.diagnostic("Root: "+line);}
                 else Thread.sleep(100);
             }
-            if(!ready)throw new IOException("Root/маршруты не подтверждены");
+            if(!ready){
+                // A short-lived su process may exit before the polling loop reads its buffered error.
+                String lastError="";
+                if(!child.isAlive()){
+                    String line;
+                    while((line=reader.readLine())!=null){
+                        if(!line.isEmpty()){lastError=line;ProxyService.diagnostic("Root: "+line);}
+                    }
+                    int exitCode=child.exitValue();
+                    throw new IOException("Запуск раздачи завершился, код="+exitCode+
+                        (lastError.isEmpty()?"":" · "+lastError));
+                }
+                throw new IOException("Истекло ожидание root и маршрутов (20 секунд)");
+            }
             synchronized(RootShare.class){if(token!=generation)return;status="Root-маршруты и IPv4 FORWARD установлены: "+ap+" → "+vpn+" (проверьте клиент)";ProxyService.diagnostic(status); }
             Thread drain=new Thread(()->{try{String line;while((line=reader.readLine())!=null){if(token!=generation)break;if(line.equals("CP_POLICY_OK"))ClientLimits.status="Правила IPv4 применены";else if(line.equals("CP_POLICY_ERROR"))ClientLimits.status="Ошибка применения ограничений (проверьте ядро)";else if(!devices.accept(line))ProxyService.diagnostic("Root: "+line);}}catch(IOException ignored){}},"root-device-stats");drain.setDaemon(true);drain.start();
             for(InetAddress a:Collections.list(NetworkInterface.getByName(ap).getInetAddresses()))if(a instanceof Inet4Address){ClientLimits.startPortal(a);break;}
