@@ -36,7 +36,7 @@ public final class PhoneVpnConfig {
                 .put(new JSONObject().put("ip_version",6).put("action","reject").put("no_drop",true));
             if(!directDomains.isEmpty() && !systemDns.isEmpty()){
                 JSONArray servers=dns.getJSONArray("servers");
-                for(int i=0;i<systemDns.size();i++)servers.put(new JSONObject().put("type","udp").put("tag","system-dns-"+i).put("server",systemDns.get(i)).put("server_port",53).put("detour","root-direct"));
+                for(int i=0;i<systemDns.size();i++)servers.put(new JSONObject().put("type","udp").put("tag","system-dns-"+i).put("server",systemDns.get(i)).put("server_port",53));
                 JSONArray exactDns=new JSONArray(),suffixDns=new JSONArray();
                 for(String domain:directDomains){exactDns.put(domain);suffixDns.put("."+domain);}
                 JSONArray dnsRules=new JSONArray().put(new JSONObject().put("domain",exactDns).put("domain_suffix",suffixDns).put("action","route").put("server","system-dns-0"));
@@ -52,8 +52,8 @@ public final class PhoneVpnConfig {
         if(!directDomains.isEmpty()){
             JSONArray exact=new JSONArray(),suffix=new JSONArray();
             for(String domain:directDomains){exact.put(domain);suffix.put("."+domain);}
-            config.getJSONArray("outbounds").put(new JSONObject().put("type","direct").put("tag","root-direct"));
-            // Only forwarded hotspot sources, not the handset's own tunnel addresses.
+            config.getJSONArray("outbounds").put(new JSONObject().put("type","direct").put("tag","root-direct").put("domain_resolver",systemDns.isEmpty()?"vpn-dns":"system-dns-0"));
+            // Apply exclusions to handset and forwarded hotspot traffic.
             rules.put(new JSONObject().put("action","sniff").put("timeout","300ms"));
             JSONArray match=new JSONArray()
                 .put(new JSONObject().put("domain",exact).put("domain_suffix",suffix));

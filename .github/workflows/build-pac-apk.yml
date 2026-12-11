@@ -54,12 +54,18 @@ jobs:
           root=$("$a" verify --print-certs build/ColpakProxyShare-root.apk | grep 'certificate SHA-256 digest:')
           test -n "$standard" && test "$standard" = "$root"
           test "${standard##*: }" = f35877fa1250be2c453b65fb2385df89adac9017f490e264d4391ae31461f629
+      - name: Check native system DNS startup
+        run: |
+          cd core-source
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -tags with_gvisor,with_quic,with_utls,with_grpc,with_certificates -o /tmp/colpak-dns-check ./cmd/sing-box
+          cd ..
+          python3 tests/system_dns_startup.py /tmp/colpak-dns-check
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/colpak.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.25
+          name: ColpakProxyShare-2.0.26
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -68,5 +74,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.25 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
-          gh release create v2.0.25 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.25" --notes "Root edition: per-client IPv4 HTB and FQ-CoDel with hashlimit fallback."
+          if gh release view v2.0.26 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
+          gh release create v2.0.26 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.26" --notes "Root edition: per-client IPv4 HTB and FQ-CoDel with hashlimit fallback."
