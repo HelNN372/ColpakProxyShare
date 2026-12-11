@@ -36,7 +36,8 @@ PY
 "$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --custom-package ru.colpak.share --version-code 47 --version-name 2.0.24 build/resources.zip
 mkdir -p build/shizuku
 for module in api provider aidl shared; do
-    curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/dev/rikka/shizuku/$module/13.1.5/$module-13.1.5.aar" -o "build/shizuku/$module.aar"
+    curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/dev/rikka/shizuku/$module/13.1.5/$module-13.1.5.aar" -o "build/shizuku/$module.aar" || \
+    curl --fail --location --retry 3 "https://maven-central.storage-download.googleapis.com/maven2/dev/rikka/shizuku/$module/13.1.5/$module-13.1.5.aar" -o "build/shizuku/$module.aar"
     unzip -p "build/shizuku/$module.aar" classes.jar > "build/shizuku/$module.jar"
 done
 find app/src/main/java "app/src/$EDITION/java" build/generated -name '*.java' > build/sources.txt
