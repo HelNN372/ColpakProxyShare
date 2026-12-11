@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     private LinearLayout deviceRows;
     private String deviceSignature="";
     private long deviceRefreshUntil,deviceRefreshRevision;
-    private static final int BG=0xff111518, CARD=0xff1c2226, INK=0xffedf1f2, MUTED=0xffa7b4bb, ACCENT=0xffa9d6c3;
+    private static final int BG=0xff10141C, CARD=0xff19212D, INK=0xffF1F5FF, MUTED=0xffA2AFC2, ACCENT=0xffA0F0D1;
     private final ArrayList<LinearLayout> pages=new ArrayList<>();
     private final ArrayList<NavigationItem> navigation=new ArrayList<>();
     private SwipeScrollView pageScroll;
@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
             LinearLayout outgoing=pages.get(previous),incoming=pages.get(currentPage);outgoing.setVisibility(View.VISIBLE);
             outgoing.animate().alpha(0).translationX(-dp(12)*direction).setDuration(180).withEndAction(()->{if(generation==transitionGeneration)outgoing.setVisibility(View.GONE);}).start();
             incoming.bringToFront();incoming.setAlpha(0);incoming.setTranslationX(dp(18)*direction);incoming.setScaleX(1);incoming.setScaleY(1);
-            incoming.animate().alpha(1).translationX(0).scaleX(1).scaleY(1).setDuration(230).setInterpolator(new android.view.animation.PathInterpolator(.2f,.8f,.25f,1)).start();
+            incoming.animate().alpha(1).translationX(0).scaleX(1).scaleY(1).setDuration(280).setInterpolator(new android.view.animation.PathInterpolator(.2f,.8f,.25f,1)).start();
         }
     }
     private MotionToggle serviceSwitch(LinearLayout parent,String title,String description){
@@ -106,23 +106,23 @@ public class MainActivity extends Activity {
     private void gap(LinearLayout parent,int height){View v=new View(this);parent.addView(v,new LinearLayout.LayoutParams(1,dp(height)));}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout card(LinearLayout parent,String step,String title){
-        LinearLayout box=column();box.setPadding(dp(16),dp(16),dp(16),dp(16));GradientDrawable background=shape(CARD,14);box.setBackground(background);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);parent.addView(box,lp);
-        if(!title.isEmpty()){TextView h=text(title,16,INK);h.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));box.addView(h);gap(box,10);}return box;
+        LinearLayout box=column();box.setPadding(dp(18),dp(18),dp(18),dp(18));GradientDrawable background=shape(CARD,22);background.setStroke(dp(1),0xff26374A);box.setBackground(background);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(14);parent.addView(box,lp);
+        if(!title.isEmpty()){TextView h=text(title,19,INK);h.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));box.addView(h);gap(box,14);}return box;
     }
     private void pair(LinearLayout parent,View left,View right){
         LinearLayout row=new LinearLayout(this);LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,-2,1);a.rightMargin=dp(5);if(left instanceof Button && right instanceof Button)a.height=-1;row.addView(left,a);LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,-2,1);b.leftMargin=dp(5);if(left instanceof Button && right instanceof Button)b.height=-1;row.addView(right,b);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);parent.addView(row,lp);
     }
     private Button button(String title,boolean primary){
         Button b=new MotionButton(this);b.setText(title);b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{primary?0xff79938a:0xff758287,primary?BG:INK}));
-        GradientDrawable background=shape(primary?ACCENT:0xff273136,10);if(!primary)background.setStroke(dp(1),0xff435056);
+        GradientDrawable background=shape(primary?ACCENT:0xff253246,16);if(!primary)background.setStroke(dp(1),0xff35465C);
         b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(primary?0x33507768:0x33a9d6c3),background,null));b.setMinHeight(dp(48));b.setMinWidth(0);b.setIncludeFontPadding(true);b.setSingleLine(false);b.setGravity(Gravity.CENTER);b.setPadding(dp(12),dp(12),dp(12),dp(12));
         return b;
     }
     private void addButton(LinearLayout p,Button b){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);p.addView(b,lp);}
     private EditText field(LinearLayout parent,String label,String value,int type){
         TextView caption=text(label,12,MUTED);parent.addView(caption);gap(parent,5);
-        EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setInputType(type);e.setText(value);e.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable inputShape=shape(0xff141a1e,10);inputShape.setStroke(dp(1),0xff46545a);e.setBackground(inputShape);e.setSelectAllOnFocus(true);e.setMinHeight(dp(52));e.setIncludeFontPadding(true);parent.addView(e,new LinearLayout.LayoutParams(-1,-2));gap(parent,10);return e;
+        EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setInputType(type);e.setText(value);e.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable inputShape=shape(0xff121924,14);inputShape.setStroke(dp(1),0xff384D63);e.setBackground(inputShape);e.setSelectAllOnFocus(true);e.setMinHeight(dp(52));e.setIncludeFontPadding(true);parent.addView(e,new LinearLayout.LayoutParams(-1,-2));gap(parent,10);return e;
     }
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);if(Edition.ROOT)ClientLimits.init(this);
@@ -134,34 +134,36 @@ public class MainActivity extends Activity {
         FrameLayout stage=new FrameLayout(this);ambient=new AmbientView(this);stage.addView(ambient,new FrameLayout.LayoutParams(-1,-1));LinearLayout root=column();stage.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(stage);
         root.setOnApplyWindowInsetsListener((v,insets)->{ if(Build.VERSION.SDK_INT>=30){android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(a.left,a.top,a.right,a.bottom);}else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(dp(20),dp(12),dp(20),dp(12));root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
-        pageTitle=text("Колпак",24,INK);pageTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));toolbar.addView(pageTitle,new LinearLayout.LayoutParams(0,-2,1));
-        TextView badge=text(Edition.ROOT?"ROOT":"VPN + SHARE",10,ACCENT);badge.setLetterSpacing(.1f);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(shape(0xff243931,20));toolbar.addView(badge);
+        pageTitle=text("Колпак",29,INK);pageTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));toolbar.addView(pageTitle,new LinearLayout.LayoutParams(0,-2,1));
+        TextView badge=text(Edition.ROOT?"ROOT":"VPN + SHARE",10,ACCENT);badge.setLetterSpacing(.1f);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(shape(0xff23443E,20));toolbar.addView(badge);
         pageScroll=new SwipeScrollView(this);pageScroll.listener(new SwipeScrollView.Listener(){
             public void drag(float distance){if(Edition.ROOT)return;if(android.animation.ValueAnimator.areAnimatorsEnabled()){LinearLayout page=pages.get(currentPage);page.animate().cancel();page.setTranslationX(Math.max(-dp(48),Math.min(dp(48),distance*.22f)));}}
             public void release(int direction){if(Edition.ROOT)return;int next=currentPage+direction;if(direction!=0 && next>=0 && next<pages.size()){pageScroll.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);showPage(next,true);}else{LinearLayout page=pages.get(currentPage);if(android.animation.ValueAnimator.areAnimatorsEnabled())page.animate().translationX(0).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();else page.setTranslationX(0);}}
         });pageScroll.setFillViewport(true);pageScroll.setVerticalScrollBarEnabled(false);root.addView(pageScroll,new LinearLayout.LayoutParams(-1,0,1));
         FrameLayout pageHost=new FrameLayout(this);pageScroll.addView(pageHost);
         for(int i=0;i<4;i++){LinearLayout page=column();page.setPadding(dp(16),dp(4),dp(16),dp(16));pageHost.addView(page,new FrameLayout.LayoutParams(-1,-2));pages.add(page);}
-        AnimatedNavigation nav=new AnimatedNavigation(this);bottomNavigation=nav;nav.setPadding(dp(6),dp(2),dp(6),0);nav.setBackgroundColor(0xff181f23);root.addView(nav,new LinearLayout.LayoutParams(-1,dp(68)));
+        AnimatedNavigation nav=new AnimatedNavigation(this);bottomNavigation=nav;nav.setPadding(dp(8),dp(2),dp(8),0);nav.setBackground(shape(0xff192330,24));LinearLayout.LayoutParams navLp=new LinearLayout.LayoutParams(-1,dp(72));navLp.setMargins(dp(16),dp(6),dp(16),dp(8));root.addView(nav,navLp);
         String[] labels={"Главная",Edition.ROOT?"Устройства":"Раздача","Telegram","Настройки"};for(int i=0;i<4;i++){final int index=i;NavigationItem item=new NavigationItem(this,i,labels[i]);item.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22a9d6c3),shape(0x00000000,18),null));if(!Edition.ROOT||i!=2)nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));navigation.add(item);item.setOnClickListener(v->showPage(index,true));}
         
         LinearLayout content=pages.get(0);
         LinearLayout hero=card(content,"","");
-        LinearLayout heroRow=new LinearLayout(this);heroRow.setGravity(Gravity.CENTER_VERTICAL);hero.addView(heroRow);
-        LinearLayout connectionText=column();TextView eyebrow=text("VPN телефона",12,MUTED);eyebrow.setLetterSpacing(0);connectionText.addView(eyebrow);gap(connectionText,8);
-        connectionTitle=text("Не подключён",24,INK);connectionTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));connectionText.addView(connectionTitle);gap(connectionText,6);
-        connectionSubtitle=text("Выберите сервер ниже",12,MUTED);connectionText.addView(connectionSubtitle);heroRow.addView(connectionText,new LinearLayout.LayoutParams(0,-2,1));
-        connectionControl=new ConnectionView(this);connectionControl.setClickable(false);connectionControl.setFocusable(false);connectionControl.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);heroRow.addView(connectionControl,new LinearLayout.LayoutParams(dp(68),dp(68)));
-        View separator=new View(this);separator.setBackgroundColor(0xff344147);LinearLayout.LayoutParams separatorLp=new LinearLayout.LayoutParams(-1,dp(1));separatorLp.topMargin=dp(8);separatorLp.bottomMargin=dp(6);hero.addView(separator,separatorLp);
+        GradientDrawable heroBg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff223B44,0xff182635,0xff19212D});
+        heroBg.setCornerRadius(dp(28));heroBg.setStroke(dp(1),0xff385369);hero.setBackground(heroBg);
+        LinearLayout heroRow=column();heroRow.setGravity(Gravity.CENTER_HORIZONTAL);hero.addView(heroRow);
+        TextView eyebrow=text("ЛИЧНОЕ ПОДКЛЮЧЕНИЕ",11,ACCENT);eyebrow.setLetterSpacing(.13f);heroRow.addView(eyebrow);
+        gap(heroRow,16);connectionControl=new ConnectionView(this);connectionControl.setClickable(false);connectionControl.setFocusable(false);connectionControl.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);heroRow.addView(connectionControl,new LinearLayout.LayoutParams(dp(144),dp(144)));
+        gap(heroRow,12);connectionTitle=text("Не подключён",28,INK);connectionTitle.setGravity(Gravity.CENTER);connectionTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));heroRow.addView(connectionTitle);
+        gap(heroRow,6);connectionSubtitle=text("Выберите сервер ниже",13,MUTED);connectionSubtitle.setGravity(Gravity.CENTER);heroRow.addView(connectionSubtitle);gap(heroRow,12);
+        View separator=new View(this);separator.setBackgroundColor(0xff334254);LinearLayout.LayoutParams separatorLp=new LinearLayout.LayoutParams(-1,dp(1));separatorLp.topMargin=dp(8);separatorLp.bottomMargin=dp(6);hero.addView(separator,separatorLp);
         vpnHome=serviceSwitch(hero,"VPN","Для приложений этого телефона");vpnHome.setOnClickListener(v->requestSwitch(0,vpnHome.isChecked(),this::togglePhoneVpn));
         proxyHome=serviceSwitch(hero,"Прокси","HTTP / SOCKS5 для устройств");proxyHome.setOnClickListener(v->requestSwitch(1,proxyHome.isChecked(),this::toggleProxy));
         mtHome=serviceSwitch(hero,"MTProto","Доступ к Telegram");mtHome.setOnClickListener(v->requestSwitch(2,mtHome.isChecked(),this::toggleMTProto));
         if(Edition.ROOT){
             ((View)proxyHome.getParent()).setVisibility(View.GONE);
             ((View)mtHome.getParent()).setVisibility(View.GONE);
-            Button settings=button("Настройки VPN",false),logs=button("Журнал",false);
+            Button settings=button("Настройки VPN  ›",false),logs=button("Журнал  ›",false);
             settings.setOnClickListener(v->showPage(3,true));logs.setOnClickListener(v->showJournal());pair(content,settings,logs);
-            Button back=button("‹ На главную",false);addButton(pages.get(3),back);back.setOnClickListener(v->showPage(0,true));
+            
         }
         subscriptionCard=card(content,"","Подписка");
         subscriptionName=text("",18,INK);subscriptionName.setTypeface(null,Typeface.BOLD);subscriptionCard.addView(subscriptionName);
@@ -177,7 +179,7 @@ public class MainActivity extends Activity {
         showSubscription();
         LinearLayout serverCard=card(content,"","Локации TCP и UDP");
         LinearLayout serverRow=new LinearLayout(this);serverRow.setGravity(Gravity.CENTER_VERTICAL);serverCard.addView(serverRow);
-        serverChoice=button("Выбрать локацию  ›",false);serverChoice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);serverChoice.setTextSize(16);serverChoice.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22a9d6c3),shape(0xff273136,14),null));serverRow.addView(serverChoice,new LinearLayout.LayoutParams(0,-2,1));
+        serverChoice=button("Выбрать локацию  ›",false);serverChoice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);serverChoice.setTextSize(16);serverChoice.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22a9d6c3),shape(0xff253246,14),null));serverRow.addView(serverChoice,new LinearLayout.LayoutParams(0,-2,1));
         importButton=button("+",false);importButton.setTextSize(24);importButton.setContentDescription("Добавить сервер или подписку");LinearLayout.LayoutParams plusLp=new LinearLayout.LayoutParams(dp(48),dp(52));plusLp.leftMargin=dp(8);serverRow.addView(importButton,plusLp);importButton.setOnClickListener(v->importDialog("",false));
         serverDetails=text("",11,MUTED);gap(serverCard,8);serverCard.addView(serverDetails);
         serverChoice.setOnClickListener(v->chooseRoute(false));
@@ -185,6 +187,7 @@ public class MainActivity extends Activity {
         udpServerChoice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         addButton(serverCard,udpServerChoice);
         udpServerChoice.setOnClickListener(v->chooseRoute(true));
+        content.removeView(serverCard);content.addView(serverCard,Math.min(1,content.getChildCount()));
         Button shareDetails=button("Данные для устройств  ↗",false);shareDetails.setOnClickListener(v->showPage(1,true));Button telegramDetails=button("Ссылка Telegram  ↗",false);telegramDetails.setOnClickListener(v->showPage(2,true));pair(content,shareDetails,telegramDetails);
         Button qrButton=button("QR-код MTProto",true);qrButton.setMinHeight(dp(60));qrButton.setCompoundDrawablePadding(dp(10));addButton(content,qrButton);qrButton.setOnClickListener(v->showMtprotoQr());
         if(Edition.ROOT){((View)shareDetails.getParent()).setVisibility(View.GONE);qrButton.setVisibility(View.GONE);}
@@ -356,8 +359,8 @@ public class MainActivity extends Activity {
         Button journal=button("Журнал",false);journal.setOnClickListener(v->showJournal());
         pair(background,battery,journal);
         explain(background,"Работа в фоне","VPN, прокси и локальная Wi-Fi-сеть работают при свёрнутом приложении. Разрешите фоновую работу и автозапуск в настройках iQOO. Выключение личного VPN оставляет раздачу работающей; остановка общего прокси выключает и личный VPN.");
-        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.18  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
-        if(Edition.ROOT){pages.get(1).removeAllViews();LinearLayout dc=card(pages.get(1),"","Устройства точки доступа");deviceSummary=text("Включите ROOT-раздачу",13,MUTED);dc.addView(deviceSummary);Button reload=button("Обновить список",false);addButton(dc,reload);reload.setOnClickListener(v->refreshDevices());Button portalCopy=button("Скопировать адрес страницы клиента",false);addButton(dc,portalCopy);portalCopy.setOnClickListener(v->{if(ClientLimits.portal.isEmpty()){toast("Страница доступна при ROOT-раздаче");return;}((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Колпак",ClientLimits.portal));toast("Адрес скопирован");});Button addName=button("Задать имя по MAC",false);addButton(dc,addName);addName.setOnClickListener(v->editDeviceName(""));deviceRows=column();dc.addView(deviceRows);pageScroll.pullRefresh(()->currentPage==1,this::refreshDevices);explain(dc,"Как считается трафик","IPv4, пересылка между точкой доступа и VPN. Счётчики за текущий сеанс с момента обнаружения клиента. Аппаратный offload, IPv6 и ручной HTTP/SOCKS-прокси могут не учитываться. MAC может меняться, при переназначении IP счётчик относится к адресу, а не к MAC; Активность оценивается по трафику и ARP; STALE не означает отключение. Потяните список вниз для повторной проверки.");}
+        TextView foot=text((Edition.ROOT?"КОЛПАК ROOT":"КОЛПАК")+"  2.0.19  ·  Android 8+  ·  ARM64",10,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
+        if(Edition.ROOT){pages.get(1).removeAllViews();LinearLayout dc=card(pages.get(1),"","Клиенты сети");deviceSummary=text("Включите ROOT-раздачу",13,MUTED);dc.addView(deviceSummary);Button reload=button("↻ Обновить",false);reload.setOnClickListener(v->refreshDevices());Button portalCopy=button("Страница клиента",false);pair(dc,reload,portalCopy);portalCopy.setOnClickListener(v->{if(ClientLimits.portal.isEmpty()){toast("Страница доступна при ROOT-раздаче");return;}((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Колпак",ClientLimits.portal));toast("Адрес скопирован");});Button addName=button("＋ Имя по MAC",false);addButton(dc,addName);addName.setOnClickListener(v->editDeviceName(""));deviceRows=column();dc.addView(deviceRows);pageScroll.pullRefresh(()->currentPage==1,this::refreshDevices);explain(dc,"Как считается трафик","IPv4, пересылка между точкой доступа и VPN. Счётчики за текущий сеанс с момента обнаружения клиента. Аппаратный offload, IPv6 и ручной HTTP/SOCKS-прокси могут не учитываться. MAC может меняться, при переназначении IP счётчик относится к адресу, а не к MAC; Активность оценивается по трафику и ARP; STALE не означает отключение. Потяните список вниз для повторной проверки.");}
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void showJournal(){
@@ -467,14 +470,14 @@ public class MainActivity extends Activity {
     private void renderRuleRows(LinearLayout container,boolean apps){
         container.removeAllViews();
         TreeSet<String> entries=routingEntries(apps);
-        int tint=apps?0xff9ee5c5:0xffb9b0ff;
+        int tint=apps?0xffA0F0D1:0xffB9AEFF;
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=text(apps?"Приложения":"Домены",18,INK);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView count=text(String.valueOf(entries.size()),14,tint);count.setBackground(shape(0xff29363a,12));count.setPadding(dp(12),dp(5),dp(12),dp(5));top.addView(count);container.addView(top);
+        TextView count=text(String.valueOf(entries.size()),14,tint);count.setBackground(shape(0xff293D47,12));count.setPadding(dp(12),dp(5),dp(12),dp(5));top.addView(count);container.addView(top);
         gap(container,6);container.addView(text(apps?"Уникальные имена пакетов":"Основной домен и все его поддомены",12,MUTED));
         if(entries.isEmpty()){gap(container,10);container.addView(text("Пока нет правил",13,MUTED));return;}
-        EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setHint("Найти правило");search.setPadding(dp(12),0,dp(12),0);search.setBackground(shape(0xff252e34,12));container.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));gap(container,8);
-        LinearLayout list=column();list.setBackground(shape(0xff20282d,14));container.addView(list);
+        EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setHint("Найти правило");search.setPadding(dp(12),0,dp(12),0);search.setBackground(shape(0xff222E3D,12));container.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));gap(container,8);
+        LinearLayout list=column();list.setBackground(shape(0xff1D2836,14));container.addView(list);
         Map<String,View> rows=new LinkedHashMap<>();
         for(String entry:entries){
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(5),dp(4),dp(5));
@@ -796,7 +799,7 @@ public class MainActivity extends Activity {
         for(int value:new int[]{0,1,5,10,30}){Button b=button(value==0?"∞":value+" ГБ",false);row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));b.setOnClickListener(v->quota.setText(String.valueOf(value*1024L)));}
         panel.addView(row);
     }
-    private void editLimits(String mac){LinearLayout panel=column();panel.setPadding(dp(20),dp(8),dp(20),dp(8));panel.addView(text("СКОРОСТЬ СОЕДИНЕНИЯ",12,ACCENT));EditText down=field(panel,"Загрузка, Мбит/с (0 — без лимита)",""+ClientLimits.down(mac),InputType.TYPE_CLASS_NUMBER);EditText up=field(panel,"Отдача, Мбит/с (0 — без лимита)",""+ClientLimits.up(mac),InputType.TYPE_CLASS_NUMBER);speedPresets(panel,down,up);gap(panel,12);panel.addView(text("ТРАФИК И ПЕРИОД",12,0xffb9b0ff));EditText quota=field(panel,"Лимит, МБ (0 — без лимита)",""+ClientLimits.quota(mac)/1048576,InputType.TYPE_CLASS_NUMBER);quotaPresets(panel,quota);Switch month=new Switch(this);month.setText("Период: месяц (выкл. — сутки)");month.setTextColor(INK);month.setChecked(ClientLimits.monthly(mac));panel.addView(month);Switch block=new Switch(this);block.setText("Заблокировать интернет");block.setTextColor(INK);block.setChecked(ClientLimits.blocked(mac));panel.addView(block);panel.addView(text("Уведомления владельцу при 80% и 100%. При исчерпании блокируется пересылаемый IPv4-трафик. IPv6 и offload могут обходить правила. Страница клиента: "+ClientLimits.portal,12,MUTED));ScrollView scroll=new ScrollView(this);scroll.addView(panel);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Ограничения · "+(deviceName(mac).isEmpty()?mac:deviceName(mac))).setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int a=Integer.parseInt(down.getText().toString()),b=Integer.parseInt(up.getText().toString());long q=Long.parseLong(quota.getText().toString());if(a<0||a>1000||b<0||b>1000||q<0||q>1000000)throw new IllegalArgumentException();ClientLimits.save(mac,a,b,q*1048576L,month.isChecked(),block.isChecked());RootShare.refreshDevices();deviceSignature="";dialog.dismiss();renderDevices();}catch(Exception e){toast("Введите корректные числовые лимиты");}}));dialog.show();}
+    private void editLimits(String mac){LinearLayout panel=column();panel.setPadding(dp(20),dp(8),dp(20),dp(8));panel.addView(text("СКОРОСТЬ СОЕДИНЕНИЯ",12,ACCENT));EditText down=field(panel,"Загрузка, Мбит/с (0 — без лимита)",""+ClientLimits.down(mac),InputType.TYPE_CLASS_NUMBER);EditText up=field(panel,"Отдача, Мбит/с (0 — без лимита)",""+ClientLimits.up(mac),InputType.TYPE_CLASS_NUMBER);speedPresets(panel,down,up);gap(panel,12);panel.addView(text("ТРАФИК И ПЕРИОД",12,0xffB9AEFF));EditText quota=field(panel,"Лимит, МБ (0 — без лимита)",""+ClientLimits.quota(mac)/1048576,InputType.TYPE_CLASS_NUMBER);quotaPresets(panel,quota);Switch month=new Switch(this);month.setText("Период: месяц (выкл. — сутки)");month.setTextColor(INK);month.setChecked(ClientLimits.monthly(mac));panel.addView(month);Switch block=new Switch(this);block.setText("Заблокировать интернет");block.setTextColor(INK);block.setChecked(ClientLimits.blocked(mac));panel.addView(block);panel.addView(text("Уведомления владельцу при 80% и 100%. При исчерпании блокируется пересылаемый IPv4-трафик. IPv6 и offload могут обходить правила. Страница клиента: "+ClientLimits.portal,12,MUTED));ScrollView scroll=new ScrollView(this);scroll.addView(panel);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Ограничения · "+(deviceName(mac).isEmpty()?mac:deviceName(mac))).setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int a=Integer.parseInt(down.getText().toString()),b=Integer.parseInt(up.getText().toString());long q=Long.parseLong(quota.getText().toString());if(a<0||a>1000||b<0||b>1000||q<0||q>1000000)throw new IllegalArgumentException();ClientLimits.save(mac,a,b,q*1048576L,month.isChecked(),block.isChecked());RootShare.refreshDevices();deviceSignature="";dialog.dismiss();renderDevices();}catch(Exception e){toast("Введите корректные числовые лимиты");}}));dialog.show();}
     private final LinkedHashMap<String,DeviceRow> stableDevices=new LinkedHashMap<>();
     private TextView emptyDevices;
     private static void setDeviceText(TextView view,String value){if(!value.contentEquals(view.getText()))view.setText(value);}
@@ -805,12 +808,12 @@ public class MainActivity extends Activity {
         final TextView title=text("",16,INK),state=text("",12,MUTED),address=text("",12,MUTED),traffic=text("",15,INK),speed=text("",13,ACCENT),usage=text("",12,MUTED);
         final ProgressBar quotaBar=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
         DeviceRow(DeviceStats.Client c){
-            item.setPadding(dp(14),dp(12),dp(14),dp(12));item.setBackground(shape(0xff252e34,14));
+            item.setPadding(dp(16),dp(14),dp(16),dp(14));GradientDrawable surface=shape(0xff222E3D,18);surface.setStroke(dp(1),0xff35465C);item.setBackground(surface);
             title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
             LinearLayout top=new LinearLayout(MainActivity.this);top.setGravity(Gravity.CENTER_VERTICAL);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));top.addView(state);item.addView(top);
             item.addView(address);gap(item,8);item.addView(traffic);item.addView(speed);
             if(validDeviceMac(c.mac)){
-                gap(item,8);item.addView(usage);quotaBar.setMax(100);item.addView(quotaBar,new LinearLayout.LayoutParams(-1,dp(8)));
+                gap(item,8);item.addView(usage);quotaBar.setMax(100);quotaBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffB9AEFF));item.addView(quotaBar,new LinearLayout.LayoutParams(-1,dp(8)));
                 Button rename=button("Имя",false),limits=button("Лимиты",false);pair(item,rename,limits);
                 rename.setOnClickListener(v->editDeviceName(c.mac));limits.setOnClickListener(v->editLimits(c.mac));
             }
