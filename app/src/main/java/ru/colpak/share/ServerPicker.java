@@ -16,7 +16,7 @@ import java.util.*;
 public final class ServerPicker {
     public interface Selection { void selected(int index); }
     public interface Deletion { boolean delete(Set<Integer> indices); }
-    private static final int BG=0xff101116,CARD=0xff1b1d27,INK=0xfff3f1fa,MUTED=0xffa8a6b9,ACCENT=0xffc2b3ff;
+    private static final int BG=0xff10141C,CARD=0xff19212D,INK=0xffF1F5FF,MUTED=0xffA2AFC2,ACCENT=0xffA0F0D1;
     public static String flag(JSONObject profile){
         String name=profile.optString("name","");
         for(int i=0;i<name.length();){int first=name.codePointAt(i),next=i+Character.charCount(first);if(first>=0x1f1e6 && first<=0x1f1ff && next<name.length()){int second=name.codePointAt(next);if(second>=0x1f1e6 && second<=0x1f1ff)return name.substring(i,next+Character.charCount(second));}i=next;}
@@ -56,7 +56,7 @@ public final class ServerPicker {
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(a.left,a.top,a.right,a.bottom);}else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(activity,16),dp(activity,14),dp(activity,20),dp(activity,14));
-        Button close=new Button(activity);close.setText("‹");close.setTextSize(30);close.setTextColor(INK);close.setContentDescription("Закрыть выбор сервера");close.setMinWidth(0);close.setPadding(0,0,0,0);close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c2b3ff),shape(activity,0xff272936,16),null));header.addView(close,new LinearLayout.LayoutParams(dp(activity,48),dp(activity,48)));close.setOnClickListener(v->dialog.dismiss());
+        Button close=new Button(activity);close.setText("‹");close.setTextSize(30);close.setTextColor(INK);close.setContentDescription("Закрыть выбор сервера");close.setMinWidth(0);close.setPadding(0,0,0,0);close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c2b3ff),shape(activity,0xff253246,16),null));header.addView(close,new LinearLayout.LayoutParams(dp(activity,48),dp(activity,48)));close.setOnClickListener(v->dialog.dismiss());
         LinearLayout headings=new LinearLayout(activity);headings.setOrientation(LinearLayout.VERTICAL);headings.setPadding(dp(activity,16),0,0,0);TextView title=text(activity,heading,24,INK);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));headings.addView(title);TextView count=text(activity,"Колпак VPN · "+profiles.length()+" серверов",12,MUTED);headings.addView(count);header.addView(headings,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);
         Button select=action(activity,"Выбрать",CARD,ACCENT);
         select.setContentDescription("Выбрать локации для удаления");
@@ -95,7 +95,7 @@ public final class ServerPicker {
             same.setOnClickListener(v->{selection.selected(-1);dialog.dismiss();});
         }
         FrameLayout body=new FrameLayout(activity);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
-        ListView list=new ListView(activity);list.setClipToPadding(false);list.setPadding(dp(activity,12),0,dp(activity,12),dp(activity,12));list.setDivider(new android.graphics.drawable.ColorDrawable(0xff263643));list.setDividerHeight(dp(activity,1));list.setSelector(new android.graphics.drawable.ColorDrawable(0x22c2b3ff));body.addView(list,new FrameLayout.LayoutParams(-1,-1));
+        ListView list=new ListView(activity);list.setClipToPadding(false);list.setPadding(dp(activity,12),0,dp(activity,12),dp(activity,12));list.setDivider(new android.graphics.drawable.ColorDrawable(0xff334254));list.setDividerHeight(dp(activity,1));list.setSelector(new android.graphics.drawable.ColorDrawable(0x22c2b3ff));body.addView(list,new FrameLayout.LayoutParams(-1,-1));
         TextView empty=text(activity,"Ничего не найдено\nПопробуйте другое название",16,MUTED);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(activity,24),dp(activity,24),dp(activity,24),dp(activity,24));body.addView(empty,new FrameLayout.LayoutParams(-1,-1));list.setEmptyView(empty);
         LinearLayout actions=new LinearLayout(activity);
         actions.setPadding(dp(activity,12),dp(activity,6),dp(activity,12),dp(activity,10));
@@ -129,10 +129,10 @@ public final class ServerPicker {
                 int index=visible.get(position);JSONObject profile=profiles.optJSONObject(index);if(profile==null)profile=new JSONObject();
                 boolean selecting=actions.getVisibility()==View.VISIBLE;
                 boolean chosen=selecting?marked.contains(index):index==selected;
-                LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(activity,88));row.setPadding(0,dp(activity,14),dp(activity,14),dp(activity,14));row.setBackground(shape(activity,chosen?0xff302943:CARD,12));
+                LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(activity,76));row.setPadding(0,dp(activity,10),dp(activity,14),dp(activity,10));row.setBackground(shape(activity,chosen?0xff23443E:CARD,12));
                 View marker=new View(activity);marker.setBackground(shape(activity,chosen?ACCENT:Color.TRANSPARENT,4));row.addView(marker,new LinearLayout.LayoutParams(dp(activity,4),dp(activity,48)));
-                TextView icon=text(activity,flag(profile),29,INK);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(activity,0xff292b3a,12));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(activity,46),dp(activity,46));iconLp.setMargins(dp(activity,12),0,dp(activity,14),0);row.addView(icon,iconLp);
-                LinearLayout labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);TextView name=text(activity,title(profile),19,INK);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setSingleLine(false);name.setIncludeFontPadding(true);labels.addView(name,new LinearLayout.LayoutParams(-1,-2));TextView protocol=text(activity,protocol(profile),12,chosen?0xffd8cff2:MUTED);protocol.setPadding(0,dp(activity,4),0,0);labels.addView(protocol,new LinearLayout.LayoutParams(-1,-2));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+                TextView icon=text(activity,flag(profile),26,INK);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(activity,0xff253246,12));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(activity,46),dp(activity,46));iconLp.setMargins(dp(activity,12),0,dp(activity,14),0);row.addView(icon,iconLp);
+                LinearLayout labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);TextView name=text(activity,title(profile),17,INK);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setSingleLine(false);name.setIncludeFontPadding(true);labels.addView(name,new LinearLayout.LayoutParams(-1,-2));TextView protocol=text(activity,protocol(profile),12,chosen?0xffD0F6E6:MUTED);protocol.setPadding(0,dp(activity,4),0,0);labels.addView(protocol,new LinearLayout.LayoutParams(-1,-2));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
                 TextView mark=text(activity,selecting?(chosen?"☑":"☐"):(chosen?"✓":"›"),selecting||chosen?21:28,chosen?ACCENT:MUTED);mark.setGravity(Gravity.CENTER);row.addView(mark,new LinearLayout.LayoutParams(dp(activity,28),-2));
                 row.setContentDescription(title(profile)+", "+protocol(profile)+(selecting?(chosen?", отмечен для удаления":", не отмечен"):(chosen?", выбран":"")));return row;
             }
