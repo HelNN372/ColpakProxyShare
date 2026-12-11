@@ -74,6 +74,13 @@ if allow_udp443:
     config_path=ROOT/'phone-vpn-compatible-udp443.json'
 else:
     allow_udp443=False
+# The separate hotspot_dns test covers production DoH, while this packet fixture
+# retains its in-process SOCKS DNS responder.
+fixture_config=json.loads(config_path.read_text())
+assert fixture_config["dns"]["servers"][0]["type"]=="https"
+fixture_config["dns"]["servers"][0]={"type":"tcp","tag":"vpn-dns","server":"9.9.9.9","server_port":53,"detour":"shared-proxy"}
+config_path=ROOT/"phone-vpn-packet-fixture.json"
+config_path.write_text(json.dumps(fixture_config))
 inherited='--inherited' in sys.argv
 bridge=None
 log=open(ROOT/'phone-vpn.log','w')

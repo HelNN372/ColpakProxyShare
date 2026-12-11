@@ -30,7 +30,7 @@ public final class PhoneVpnConfig {
             .put("route",new JSONObject().put("final","shared-proxy"));
         JSONArray rules=new JSONArray();
         if(compatible || !directDomains.isEmpty()){
-            JSONObject dns=new JSONObject().put("servers",new JSONArray().put(new JSONObject().put("type","tcp").put("tag","vpn-dns").put("server","9.9.9.9").put("server_port",53).put("detour","shared-proxy")))
+            JSONObject dns=new JSONObject().put("servers",new JSONArray().put(new JSONObject().put("type","https").put("tag","vpn-dns").put("server","1.1.1.1").put("server_port",443).put("path","/dns-query").put("tls",new JSONObject().put("enabled",true).put("server_name","cloudflare-dns.com")).put("detour","shared-proxy")))
                 .put("final","vpn-dns").put("strategy","ipv4_only")
                 .put("rules",new JSONArray().put(new JSONObject().put("query_type",new JSONArray().put("AAAA").put("HTTPS")).put("action","predefined").put("rcode","NOERROR")));
             rules.put(new JSONObject().put("port",53).put("action","hijack-dns"))
@@ -42,9 +42,6 @@ public final class PhoneVpnConfig {
                 for(String domain:directDomains){exactDns.put(domain);suffixDns.put("."+domain);}
                 JSONArray dnsRules=dns.getJSONArray("rules");
                 dnsRules.put(new JSONObject().put("domain",exactDns).put("domain_suffix",suffixDns).put("action","route").put("server","system-dns-0"));
-                // Forwarded clients keep their LAN source. Use the access network for their ordinary DNS.
-                dnsRules.put(new JSONObject().put("source_ip_cidr",new JSONArray().put("172.19.0.2/32").put("fdfe:dcba:9876::2/128"))
-                    .put("invert",true).put("action","route").put("server","system-dns-0"));
                 dns.put("independent_cache",true).put("reverse_mapping",true);
             }
             config.put("dns",dns);

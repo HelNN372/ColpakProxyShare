@@ -118,7 +118,7 @@ public class PhoneVpnService extends VpnService {
             SharedPreferences preferences=getSharedPreferences("share",MODE_PRIVATE);
             boolean compatible=preferences.getBoolean("vpn_compatible",true);
             boolean allowUdp443=preferences.getBoolean("vpn_udp443",!compatible);
-            ProxyService.diagnostic("VPN телефона: "+(compatible?"IPv4, DNS по TCP, MTU 1280":"IPv4/IPv6, MTU 1500")
+            ProxyService.diagnostic("VPN телефона: "+(compatible?"IPv4, DNS-over-HTTPS через VPN, MTU 1280":"IPv4/IPv6, MTU 1500")
                 +" · UDP/443 "+(allowUdp443?"разрешён":"отклоняется"));
             java.util.List<String> domains=java.util.Collections.emptyList();
             if(!ProxyService.activeHapp && (Edition.ROOT ? preferences.getBoolean("root_direct_ru",true) : preferences.getBoolean(PacServer.BYPASS_RU,false))){
