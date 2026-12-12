@@ -24,8 +24,15 @@ public class PhoneVpnConfigTest {
         Files.write(Paths.get("tests/phone-vpn-compatible-udp443.json"),udpEnabled.toString(2).getBytes(StandardCharsets.UTF_8));
         if(open.has("dns") || open.getJSONObject("route").has("rules"))throw new AssertionError("full mode must preserve original networking");
         JSONObject split=PhoneVpnConfig.build(32808,false,"","",true,true,
-            java.util.Collections.singletonList("ru"),java.util.Collections.singletonList("127.0.0.1"));
+            java.util.Collections.singletonList("ru"),java.util.Arrays.asList("127.0.0.1","127.0.0.1"));
         Files.write(Paths.get("tests/phone-vpn-split.json"),split.toString(2).getBytes(StandardCharsets.UTF_8));
+        JSONObject dual=PhoneVpnConfig.build(32808,false,"","",false,true,
+            java.util.Collections.singletonList("ru"),java.util.Collections.singletonList("127.0.0.1"));
+        if(dual.getJSONObject("dns").has("strategy") || dual.getJSONObject("dns").getJSONArray("rules").length()!=1)
+            throw new AssertionError("domain exceptions must preserve dual-stack DNS");
+        JSONArray routes=dual.getJSONObject("route").getJSONArray("rules");
+        for(int i=0;i<routes.length();i++)if(routes.getJSONObject(i).optInt("ip_version")==6)
+            throw new AssertionError("unexpected IPv6 block");
         long total=0;
         for(String cidr:PhoneVpnConfig.publicIpv4Routes()) {
             String[] p=cidr.split("/");int prefix=Integer.parseInt(p[1]);total+=1L<<(32-prefix);

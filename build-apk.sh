@@ -19,7 +19,7 @@ if [[ -f android-core-sources.tar.gz &&
     tar -xzf android-core-sources.tar.gz --skip-old-files
 fi
 mkdir -p build/generated build/classes build/dex build/stage/lib/arm64-v8a signing
-if [[ ! -f app/src/main/jniLibs/arm64-v8a/libsingbox.so ]]; then ./build-core.sh; fi
+./build-core.sh
 if [[ ! -f app/src/main/jniLibs/arm64-v8a/libxray.so ]]; then ./build-xray.sh; fi
 if [[ ! -f app/src/main/jniLibs/arm64-v8a/libmtg.so ]]; then ./build-mtg.sh; fi
 "$BT/aapt2" compile --dir app/src/main/res -o build/resources.zip
@@ -33,7 +33,7 @@ label='Колпак · Раздача ROOT' if root else 'Колпак · Раз
 manifest=manifest.replace('${applicationId}',package).replace('${editionLabel}',label)
 Path('build/AndroidManifest.xml').write_text(manifest.replace('<manifest ', '<manifest package="'+package+'" ', 1))
 PY
-"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --custom-package ru.colpak.share --version-code 53 --version-name 2.0.30 build/resources.zip
+"$BT/aapt2" link -A app/src/main/assets -o build/base.apk --manifest build/AndroidManifest.xml -I "$ANDROID_JAR" --java build/generated --min-sdk-version 26 --target-sdk-version 35 --custom-package ru.colpak.share --version-code 54 --version-name 2.0.31 build/resources.zip
 mkdir -p build/shizuku
 for module in api provider aidl shared; do
     curl --fail --location --retry 3 "https://repo.maven.apache.org/maven2/dev/rikka/shizuku/$module/13.1.5/$module-13.1.5.aar" -o "build/shizuku/$module.aar" || \

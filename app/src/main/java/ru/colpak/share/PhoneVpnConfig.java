@@ -31,10 +31,14 @@ public final class PhoneVpnConfig {
         JSONArray rules=new JSONArray();
         if(compatible || !directDomains.isEmpty()){
             JSONObject dns=new JSONObject().put("servers",new JSONArray().put(new JSONObject().put("type","https").put("tag","vpn-dns").put("server","1.1.1.1").put("server_port",443).put("path","/dns-query").put("tls",new JSONObject().put("enabled",true).put("server_name","cloudflare-dns.com")).put("detour","shared-proxy")))
-                .put("final","vpn-dns").put("strategy","ipv4_only")
-                .put("rules",new JSONArray().put(new JSONObject().put("query_type",new JSONArray().put("AAAA").put("HTTPS")).put("action","predefined").put("rcode","NOERROR")));
-            rules.put(new JSONObject().put("port",53).put("action","hijack-dns"))
-                .put(new JSONObject().put("ip_version",6).put("action","reject").put("no_drop",true));
+                .put("final","vpn-dns").put("rules",new JSONArray());
+            rules.put(new JSONObject().put("port",53).put("action","hijack-dns"));
+            if(compatible){
+                dns.put("strategy","ipv4_only");
+                dns.getJSONArray("rules").put(new JSONObject().put("query_type",new JSONArray().put("AAAA").put("HTTPS"))
+                    .put("action","predefined").put("rcode","NOERROR"));
+                rules.put(new JSONObject().put("ip_version",6).put("action","reject").put("no_drop",true));
+            }
             if(!directDomains.isEmpty() && !systemDns.isEmpty()){
                 JSONArray servers=dns.getJSONArray("servers");
                 for(int i=0;i<systemDns.size();i++)servers.put(new JSONObject().put("type","udp").put("tag","system-dns-"+i).put("server",systemDns.get(i)).put("server_port",53));

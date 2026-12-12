@@ -1,0 +1,62 @@
+--- a/dns/transport/udp.go
++++ b/dns/transport/udp.go
+@@ -4,7 +4,9 @@
+ 	"context"
+ 	"net"
+ 	"os"
++	"strconv"
+ 	"sync"
++	"time"
+ 
+ 	"github.com/sagernet/sing-box/adapter"
+ 	"github.com/sagernet/sing-box/common/dialer"
+@@ -18,6 +20,7 @@
+ 	M "github.com/sagernet/sing/common/metadata"
+ 	N "github.com/sagernet/sing/common/network"
+ 
++	"github.com/sagernet/sing/service"
+ 	mDNS "github.com/miekg/dns"
+ )
+ 
+@@ -51,7 +54,40 @@
+ 	if !serverAddr.IsValid() {
+ 		return nil, E.New("invalid server address: ", serverAddr)
+ 	}
+-	return NewUDPRaw(logger, dns.NewTransportAdapterWithRemoteOptions(C.DNSTypeUDP, tag, options), transportDialer, serverAddr), nil
++	primary := NewUDPRaw(logger, dns.NewTransportAdapterWithRemoteOptions(C.DNSTypeUDP, tag, options), transportDialer, serverAddr)
++	if tag == "system-dns-0" {
++		manager := service.FromContext[adapter.DNSTransportManager](ctx)
++		if manager != nil {
++			return &systemResolver{UDPTransport: primary, manager: manager}, nil
++		}
++	}
++	return primary, nil
++}
++
++// Retry only the direct-domain resolvers supplied by the same Android network.
++type systemResolver struct {
++	*UDPTransport
++	manager adapter.DNSTransportManager
++}
++
++func (r *systemResolver) Exchange(ctx context.Context, message *mDNS.Msg) (*mDNS.Msg, error) {
++	var current adapter.DNSTransport = r.UDPTransport
++	for i := 1; ; i++ {
++		next, ok := r.manager.Transport("system-dns-" + strconv.Itoa(i))
++		if !ok {
++			return current.Exchange(ctx, message)
++		}
++		attempt, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
++		response, err := current.Exchange(attempt, message)
++		cancel()
++		if ctx.Err() != nil {
++			return nil, ctx.Err()
++		}
++		if err == nil && response.Rcode != mDNS.RcodeServerFailure && response.Rcode != mDNS.RcodeRefused {
++			return response, nil
++		}
++		current = next
++	}
+ }
+ 
+ func NewUDPRaw(logger logger.ContextLogger, adapter dns.TransportAdapter, dialer N.Dialer, serverAddr M.Socksaddr) *UDPTransport {

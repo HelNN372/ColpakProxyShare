@@ -71,7 +71,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/colpak.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.30
+          name: ColpakProxyShare-2.0.31
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -80,5 +80,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.30 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
-          gh release create v2.0.30 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.30" --notes "Исправлена остановка прозрачной раздачи при задержке сигнала от приложения."
+          if gh release view v2.0.31 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
+          gh release create v2.0.31 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.31" --notes "Проверка маршрутов и счётчиков ROOT, повторное применение лимитов, резервный DNS исключений, IPv6 и устранение двойного sniff."

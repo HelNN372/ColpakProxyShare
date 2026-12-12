@@ -87,7 +87,12 @@ final class AdBlock {
         if (!xray) rules.put(new JSONObject().put("action","sniff").put("timeout","300ms"));
         rules.put(xray ? new JSONObject().put("type","field").put("domain",names).put("outboundTag","block")
                        : new JSONObject().put("domain",names).put("action","reject"));
-        if (old != null) for (int i = 0; i < old.length(); i++) rules.put(old.get(i));
+        if (old != null) for (int i = 0; i < old.length(); i++) {
+            JSONObject rule = old.getJSONObject(i);
+            if (!xray && "sniff".equals(rule.optString("action")) && rule.length() == 2
+                    && "300ms".equals(rule.optString("timeout"))) continue;
+            rules.put(rule);
+        }
         route.put("rules",rules);
         if (!xray && config.has("dns")) {
             JSONObject dns = config.getJSONObject("dns");

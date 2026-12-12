@@ -24,10 +24,21 @@ subprocess.run(["bash", "-n"], input=script, text=True, check=True)
 
 fixture = """
 id(){ echo 0; }
-ip(){ return 0; }
+ip(){
+    case "$2 $3" in
+        "rule add") touch "$CALLS.rule$1";;
+        "route add") touch "$CALLS.route$1";;
+        "rule del") rm -f "$CALLS.rule$1";;
+        "route del") rm -f "$CALLS.route$1";;
+        "rule show") if [ -f "$CALLS.rule$1" ]; then echo "10500: from all iif ap_br_wlan0 lookup 29988"; fi;;
+        "route show") if [ -f "$CALLS.route$1" ]; then echo "default dev tun0 scope link"; fi;;
+    esac
+    return 0
+}
 tc(){ return 0; }
 iptables(){
     printf '%s\\n' "$*" >> "$CALLS"
+    case "$*" in *"-L CPSTAT_"*) if [ "$BAD_STATS" = 1 ]; then return 2; fi;; esac
     case "$*" in *addrtype*) echo "unsupported addrtype" >&2; return 2;; esac
     if [ "$FAIL_TCP" = 1 ]; then
         case "$*" in *"-t nat -I PREROUTING"*" -p tcp "*) echo "fixture TCP DNS failure" >&2; return 2;; esac
@@ -75,4 +86,20 @@ with tempfile.TemporaryDirectory() as folder:
         output, errors = child.communicate("refresh\n", timeout=5)
         assert child.returncode == 0, errors
         assert output.count("CP_END") >= 2, output
-print("PASS root startup and rollback after partial DNS failure")
+
+
+    for failure in ("route-4", "rule-6", "stats"):
+        with subprocess.Popen(["bash", str(script_file)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, env={**os.environ,
+                              "BASH_ENV": str(environment), "CALLS": str(calls), "FAIL_TCP": "0",
+                              "BAD_STATS": str(int(failure == "stats"))}) as child:
+            assert child.stdout.readline().strip() == "COLPAK_READY"
+            if failure != "stats":
+                Path(str(calls) + "." + failure).unlink()
+            output, errors = child.communicate("refresh\n", timeout=5)
+            if failure == "stats":
+                assert "CP_ERROR" in output and "CP_END" not in output, output
+            else:
+                assert child.returncode == 22 and "Missing" in output, (output, errors)
+            assert not list(folder.glob("calls.*"))
+print("PASS startup, rollback, heartbeat, route loss and counter failures")

@@ -89,12 +89,26 @@ with tempfile.TemporaryDirectory() as folder, socket.socket(type=socket.SOCK_DGR
     system.bind(("127.0.0.1", 0))
     system.settimeout(10)
     def system_reply():
-        data, peer = system.recvfrom(4096)
-        system.sendto(answer(data, "system"), peer)
+        for _ in range(2):
+            data, peer = system.recvfrom(4096)
+            system.sendto(answer(data, "system"), peer)
+    primary = socket.socket(type=socket.SOCK_DGRAM)
+    primary.bind(("127.0.0.1", 0))
+    primary.settimeout(8)
+    attempts = []
+    def primary_reply():
+        for _ in range(2):
+            data, peer = primary.recvfrom(4096)
+            attempts.append(data[12:-5])
+            if len(attempts) == 1:
+                primary.sendto(data[:2] + struct.pack("!5H", 0x8182, 1, 0, 0, 0) + data[12:], peer)
+            # Ignore the second request to test the timeout.
+    threading.Thread(target=primary_reply, daemon=True).start()
     threading.Thread(target=system_reply, daemon=True).start()
     vpn.update(server="127.0.0.1", server_port=doh.server_port,
                tls={"enabled": True, "server_name": "localhost", "certificate": [cert.read_text()]})
-    config["dns"]["servers"][1]["server_port"] = system.getsockname()[1]
+    config["dns"]["servers"][1]["server_port"] = primary.getsockname()[1]
+    config["dns"]["servers"][2]["server_port"] = system.getsockname()[1]
     config["outbounds"][0]["server_port"] = socks.server_address[1]
     with socket.socket() as reserve:
         reserve.bind(("127.0.0.1", 0))
@@ -117,14 +131,14 @@ with tempfile.TemporaryDirectory() as folder, socket.socket(type=socket.SOCK_DGR
                     time.sleep(.05)
             with socket.socket(type=socket.SOCK_DGRAM) as client:
                 client.settimeout(6)
-                names = [b"\x06yandex\x02ru", b"\x03www\x06google\x03com", b"\x03www\x04myip\x03com"]
+                names = [b"\x06yandex\x02ru", b"\x04test\x02ru", b"\x03www\x06google\x03com", b"\x03www\x04myip\x03com"]
                 for name in names:
                     query = struct.pack("!6H", 123, 256, 1, 0, 0, 0) + name + bytes.fromhex("0000010001")
                     client.sendto(query, ("127.0.0.1", port))
                     response = client.recv(4096)
                     assert response[:2] == query[:2] and bytes.fromhex("c0000201") in response
-            assert seen["system"] == names[:1], seen
-            assert seen["vpn"] == names[1:], seen
+            assert attempts == seen["system"] == names[:2], seen
+            assert seen["vpn"] == names[2:], seen
             print("PASS excluded hotspot domain uses system DNS; Google and myip use TLS-verified DoH through SOCKS")
         except Exception:
             log.seek(0)
@@ -133,5 +147,6 @@ with tempfile.TemporaryDirectory() as folder, socket.socket(type=socket.SOCK_DGR
         finally:
             process.terminate()
             process.wait(timeout=5)
+            primary.close()
             socks.shutdown()
             doh.shutdown()
