@@ -56,7 +56,8 @@ public final class ServerPicker {
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(a.left,a.top,a.right,a.bottom);}else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(activity,16),dp(activity,14),dp(activity,20),dp(activity,14));
-        Button close=new Button(activity);close.setText("‹");close.setTextSize(30);close.setTextColor(INK);close.setContentDescription("Закрыть выбор сервера");close.setMinWidth(0);close.setPadding(0,0,0,0);close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33c2b3ff),shape(activity,0xff242537,16),null));header.addView(close,new LinearLayout.LayoutParams(dp(activity,48),dp(activity,48)));close.setOnClickListener(v->dialog.dismiss());
+        ImageButton close=ActionIcon.button(activity,ActionIcon.Kind.BACK,"Закрыть выбор сервера");
+        header.addView(close,new LinearLayout.LayoutParams(dp(activity,48),dp(activity,48)));close.setOnClickListener(v->dialog.dismiss());
         LinearLayout headings=new LinearLayout(activity);headings.setOrientation(LinearLayout.VERTICAL);headings.setPadding(dp(activity,16),0,0,0);TextView title=text(activity,heading,24,INK);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));headings.addView(title);TextView count=text(activity,"Колпак VPN · "+profiles.length()+" серверов",12,MUTED);headings.addView(count);header.addView(headings,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);
         Button select=action(activity,"Выбрать",CARD,ACCENT);
         select.setContentDescription("Выбрать локации для удаления");
@@ -133,7 +134,11 @@ public final class ServerPicker {
                 View marker=new View(activity);marker.setBackground(shape(activity,chosen?ACCENT:Color.TRANSPARENT,4));row.addView(marker,new LinearLayout.LayoutParams(dp(activity,4),dp(activity,48)));
                 TextView icon=text(activity,flag(profile),26,INK);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(activity,0xff242537,12));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(activity,46),dp(activity,46));iconLp.setMargins(dp(activity,12),0,dp(activity,14),0);row.addView(icon,iconLp);
                 LinearLayout labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);TextView name=text(activity,title(profile),17,INK);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setSingleLine(false);name.setIncludeFontPadding(true);labels.addView(name,new LinearLayout.LayoutParams(-1,-2));TextView protocol=text(activity,protocol(profile),12,chosen?0xffD0F6E6:MUTED);protocol.setPadding(0,dp(activity,4),0,0);labels.addView(protocol,new LinearLayout.LayoutParams(-1,-2));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-                TextView mark=text(activity,selecting?(chosen?"☑":"☐"):(chosen?"✓":"›"),selecting||chosen?21:28,chosen?ACCENT:MUTED);mark.setGravity(Gravity.CENTER);row.addView(mark,new LinearLayout.LayoutParams(dp(activity,28),-2));
+                ActionIcon.Kind kind=selecting?(chosen?ActionIcon.Kind.CHECKED:ActionIcon.Kind.BOX)
+                    :(chosen?ActionIcon.Kind.CHECK:ActionIcon.Kind.NEXT);
+                ImageView mark=new ImageView(activity);
+                mark.setImageDrawable(new ActionIcon(activity,kind,chosen?ACCENT:MUTED));
+                row.addView(mark,new LinearLayout.LayoutParams(dp(activity,24),dp(activity,24)));
                 row.setContentDescription(title(profile)+", "+protocol(profile)+(selecting?(chosen?", отмечен для удаления":", не отмечен"):(chosen?", выбран":"")));return row;
             }
         };

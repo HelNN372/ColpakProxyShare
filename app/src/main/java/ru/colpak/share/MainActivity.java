@@ -93,14 +93,16 @@ public class MainActivity extends Activity {
     private LinearLayout subscriptionCard;
     private TextView subscriptionName,subscriptionTraffic,subscriptionExpiry,subscriptionUpdated;
     private ProgressBar subscriptionProgress;
-    private Button refreshSubscription;
+    private ImageButton refreshSubscription,importButton;
+    private boolean refreshingSubscription;
+    private android.animation.ValueAnimator refreshSpin;
     private Dialog serverPicker,mtQrDialog,journalDialog;
     private String mtQrIdentity="";
     private TextView state,details,serverDetails,hotspotDetails,addressText,pacAddress,pacHint;
     private Button pacCopy;
     private TextView ddnsInfo,ddnsPacAddress;
     private Button ddnsPacCopy;
-    private Button start,hotspot,remove,importButton,updateSubscription;
+    private Button start,hotspot,remove,updateSubscription;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private ArrayList<String> ips=new ArrayList<>();
     private String ipSignature="";
@@ -147,12 +149,9 @@ public class MainActivity extends Activity {
         edition.setLetterSpacing(.08f);
         edition.setPadding(0,0,dp(14),0);
         toolbar.addView(edition);
-        importButton=button("+",false);
-        importButton.setTextSize(26);
-        importButton.setPadding(0,0,0,dp(3));
-        importButton.setContentDescription("Добавить сервер или подписку");
+        importButton=ActionIcon.button(this,ActionIcon.Kind.ADD,"Добавить сервер или подписку");
         toolbar.addView(importButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        importButton.setOnClickListener(v->importDialog("",false));
+        importButton.setOnClickListener(v->importDialog());
         pageScroll=new SwipeScrollView(this);pageScroll.listener(new SwipeScrollView.Listener(){
             public void drag(float distance){if(Edition.ROOT)return;if(android.animation.ValueAnimator.areAnimatorsEnabled()){LinearLayout page=pages.get(currentPage);page.animate().cancel();page.setTranslationX(Math.max(-dp(48),Math.min(dp(48),distance*.22f)));}}
             public void release(int direction){if(Edition.ROOT)return;int next=currentPage+direction;if(direction!=0 && next>=0 && next<pages.size()){pageScroll.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);showPage(next,true);}else{LinearLayout page=pages.get(currentPage);if(android.animation.ValueAnimator.areAnimatorsEnabled())page.animate().translationX(0).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();else page.setTranslationX(0);}}
@@ -205,12 +204,9 @@ public class MainActivity extends Activity {
         identity.addView(subscriptionName);
         subscriptionUpdated=text("",11,MUTED);
         identity.addView(subscriptionUpdated);
-        refreshSubscription=button("↻",false);
-        refreshSubscription.setContentDescription("Обновить подписку");
-        refreshSubscription.setTextSize(24);
-        refreshSubscription.setPadding(0,0,0,0);
+        refreshSubscription=ActionIcon.button(this,ActionIcon.Kind.REFRESH,"Обновить подписку");
         provider.addView(refreshSubscription,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        refreshSubscription.setOnClickListener(v->importDialog(prefs.getString("subscription_url",""),true));
+        refreshSubscription.setOnClickListener(v->refreshSavedSubscription());
         gap(subscriptionCard,10);
         subscriptionProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         subscriptionProgress.setMax(1000);
@@ -232,6 +228,8 @@ public class MainActivity extends Activity {
             route.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
             route.setPadding(dp(13),dp(8),dp(12),dp(8));
             route.setMinHeight(dp(48));
+            route.setCompoundDrawablePadding(dp(8));
+            route.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,new ActionIcon(this,ActionIcon.Kind.NEXT,MUTED),null);
             serverCard.addView(route,new LinearLayout.LayoutParams(-1,-2));
             gap(serverCard,4);
         }
@@ -354,7 +352,7 @@ public class MainActivity extends Activity {
         }catch(Exception e){toast(e.getMessage());}});
         explain(ddnsCard,"Как работает DDNS","Используйте отдельный поддомен и токен с правом DNS Edit только для своей зоны. Запись A будет публичной, DNS only, TTL 60. В DNS передаётся локальный IP; из интернета прокси не открывается. При смене интерфейса выберите сеть заново. Некоторые DNS блокируют частные IP. IP-ссылка остаётся резервным вариантом.");
         LinearLayout serverSettings=card(pages.get(3),"","Подписка и серверы");
-        updateSubscription=button("Обновить",false);updateSubscription.setOnClickListener(v->importDialog(prefs.getString("subscription_url",""),true));
+        updateSubscription=button("Обновить",false);updateSubscription.setOnClickListener(v->refreshSavedSubscription());
         remove=button("Удалить сервер",false);remove.setOnClickListener(v->{
             if(profiles.length()==0)return;
             JSONArray snapshot=profiles;
@@ -421,7 +419,7 @@ public class MainActivity extends Activity {
         try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
         catch(PackageManager.NameNotFoundException ignored){}
         TextView foot=text((Edition.ROOT?"Колпак ROOT":"Колпак")+"  "+version+"  ·  ARM64",11,MUTED);foot.setGravity(Gravity.CENTER);gap(pages.get(3),8);pages.get(3).addView(foot);
-        if(Edition.ROOT){pages.get(1).removeAllViews();pages.get(1).addView(rootControls);LinearLayout dc=card(pages.get(1),"","Клиенты сети");deviceSummary=text("Включите ROOT-раздачу",13,MUTED);dc.addView(deviceSummary);Button reload=button("↻ Обновить",false);reload.setOnClickListener(v->refreshDevices());Button portalCopy=button("Страница клиента",false);pair(dc,reload,portalCopy);portalCopy.setOnClickListener(v->{if(ClientLimits.portal.isEmpty()){toast("Страница доступна при ROOT-раздаче");return;}((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Колпак",ClientLimits.portal));toast("Адрес скопирован");});Button addName=button("＋ Имя по MAC",false);addButton(dc,addName);addName.setOnClickListener(v->editDeviceName(""));deviceRows=column();dc.addView(deviceRows);fold(deviceRows,"devices","Список устройств",true);pageScroll.pullRefresh(()->currentPage==1,this::refreshDevices);explain(dc,"Как считается трафик","IPv4, пересылка между точкой доступа и VPN. Счётчики за текущий сеанс с момента обнаружения клиента. Аппаратный offload, IPv6 и ручной HTTP/SOCKS-прокси могут не учитываться. MAC может меняться, при переназначении IP счётчик относится к адресу, а не к MAC; Активность оценивается по трафику и ARP; STALE не означает отключение. Потяните список вниз для повторной проверки.");}
+        if(Edition.ROOT){pages.get(1).removeAllViews();pages.get(1).addView(rootControls);LinearLayout dc=card(pages.get(1),"","Клиенты сети");deviceSummary=text("Включите ROOT-раздачу",13,MUTED);dc.addView(deviceSummary);Button reload=button("Обновить",false);reload.setOnClickListener(v->refreshDevices());Button portalCopy=button("Страница клиента",false);pair(dc,reload,portalCopy);portalCopy.setOnClickListener(v->{if(ClientLimits.portal.isEmpty()){toast("Страница доступна при ROOT-раздаче");return;}((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Колпак",ClientLimits.portal));toast("Адрес скопирован");});Button addName=button("＋ Имя по MAC",false);addButton(dc,addName);addName.setOnClickListener(v->editDeviceName(""));deviceRows=column();dc.addView(deviceRows);fold(deviceRows,"devices","Список устройств",true);pageScroll.pullRefresh(()->currentPage==1,this::refreshDevices);explain(dc,"Как считается трафик","IPv4, пересылка между точкой доступа и VPN. Счётчики за текущий сеанс с момента обнаружения клиента. Аппаратный offload, IPv6 и ручной HTTP/SOCKS-прокси могут не учитываться. MAC может меняться, при переназначении IP счётчик относится к адресу, а не к MAC; Активность оценивается по трафику и ARP; STALE не означает отключение. Потяните список вниз для повторной проверки.");}
         showPage(saved==null?0:saved.getInt("page",0),false);refreshAddresses();render();
     }
     private void showJournal(){
@@ -686,7 +684,7 @@ public class MainActivity extends Activity {
     }
     private void chooseRoute(boolean udp){
         if(ProxyService.running || ProxyService.starting)return;
-        if(profiles.length()==0){importDialog("",false);return;}
+        if(profiles.length()==0){importDialog();return;}
         int selected=udp?ProxyRoutes.find(profiles,prefs.getString(ProxyRoutes.UDP_PROFILE,"")):selectedServer;
         JSONArray snapshot=profiles;
         serverPicker=ServerPicker.show(this,snapshot,selected,udp?"Локация UDP":"Локация TCP",udp,index->{
@@ -742,9 +740,11 @@ public class MainActivity extends Activity {
     private void fold(LinearLayout target,String key,String label,boolean initiallyOpen){
         Button header=button("",false);header.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         boolean open=collapsedSections.containsKey(key)?!collapsedSections.get(key):initiallyOpen;
-        target.setVisibility(open?View.VISIBLE:View.GONE);header.setText((open?"⌄  ":"›  ")+label);
+        target.setVisibility(open?View.VISIBLE:View.GONE);header.setText(label);
+        header.setCompoundDrawablePadding(dp(8));
+        header.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,new ActionIcon(this,open?ActionIcon.Kind.DOWN:ActionIcon.Kind.NEXT,MUTED),null);
         LinearLayout parent=(LinearLayout)target.getParent();LinearLayout.LayoutParams foldLp=new LinearLayout.LayoutParams(-1,dp(48));foldLp.topMargin=dp(8);foldLp.bottomMargin=dp(6);parent.addView(header,parent.indexOfChild(target),foldLp);
-        header.setOnClickListener(v->{boolean next=target.getVisibility()!=View.VISIBLE;collapsedSections.put(key,!next);target.setVisibility(next?View.VISIBLE:View.GONE);header.setText((next?"⌄  ":"›  ")+label);if(next&&android.animation.ValueAnimator.areAnimatorsEnabled()){target.setAlpha(0);target.setTranslationY(-dp(5));target.animate().alpha(1).translationY(0).setDuration(180).start();}});
+        header.setOnClickListener(v->{boolean next=target.getVisibility()!=View.VISIBLE;collapsedSections.put(key,!next);target.setVisibility(next?View.VISIBLE:View.GONE);header.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,new ActionIcon(this,next?ActionIcon.Kind.DOWN:ActionIcon.Kind.NEXT,MUTED),null);if(next&&android.animation.ValueAnimator.areAnimatorsEnabled()){target.setAlpha(0);target.setTranslationY(-dp(5));target.animate().alpha(1).translationY(0).setDuration(180).start();}});
     }
     private void renderInlineServers(){
         if(inlineServers==null)return;inlineServers.removeAllViews();
@@ -778,7 +778,9 @@ public class MainActivity extends Activity {
                 labels.addView(country);
                 labels.addView(text(ServerPicker.protocol(profile).replace(" / "," · "),11,chosen?ACCENT:MUTED));
                 row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-                row.addView(text(chosen?"✓":"›",20,chosen?ACCENT:MUTED));
+                ImageView marker=new ImageView(this);
+                marker.setImageDrawable(new ActionIcon(this,chosen?ActionIcon.Kind.CHECK:ActionIcon.Kind.NEXT,chosen?ACCENT:MUTED));
+                row.addView(marker,new LinearLayout.LayoutParams(dp(24),dp(24)));
                 row.setContentDescription(country.getText()+", "+ServerPicker.protocol(profile)+(chosen?", выбран":""));
                 rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
                 row.setOnClickListener(v->{if(ProxyService.running||ProxyService.starting){toast("Остановите прокси перед сменой локации");return;}if(profiles!=snapshot)return;selectedServer=index;prefs.edit().putInt("selected",index).apply();showServer();});
@@ -791,21 +793,83 @@ public class MainActivity extends Activity {
         JSONObject profile=profiles.optJSONObject(selectedServer);
         String udpLink=prefs.getString(ProxyRoutes.UDP_PROFILE,"");
         JSONObject udpProfile=profiles.optJSONObject(ProxyRoutes.find(profiles,udpLink));
-        if(udpLink.isEmpty())udpServerChoice.setText("UDP · как TCP  ›");
-        else if(udpProfile==null)udpServerChoice.setText("UDP · выберите локацию заново  ›");
-        else udpServerChoice.setText("UDP · "+ServerPicker.flag(udpProfile)+"  "+ServerPicker.title(udpProfile)+"  ›");
+        if(udpLink.isEmpty())udpServerChoice.setText("UDP · как TCP");
+        else if(udpProfile==null)udpServerChoice.setText("UDP · выберите локацию заново");
+        else udpServerChoice.setText("UDP · "+ServerPicker.flag(udpProfile)+"  "+ServerPicker.title(udpProfile));
         renderInlineServers();
         if(profile==null){
-            serverChoice.setText("TCP · выбрать локацию  ›");
+            serverChoice.setText("TCP · выбрать локацию");
             serverDetails.setText("Ссылка VLESS, Hysteria2 или HTTPS-подписка");
             return;
         }
-        serverChoice.setText("TCP · "+ServerPicker.flag(profile)+"  "+ServerPicker.title(profile)+"  ›");
+        serverChoice.setText("TCP · "+ServerPicker.flag(profile)+"  "+ServerPicker.title(profile));
         JSONObject outbound=profile.optJSONObject("outbound"),tls=outbound==null?null:outbound.optJSONObject("tls");
         serverDetails.setText(ServerPicker.protocol(profile)+(tls!=null && tls.optBoolean("insecure")?"\nВнимание: проверка сертификата отключена":""));
     }
-    private void importDialog(String initial,boolean autoFetch){
-        EditText input=new EditText(this);input.setHint("https://ваш-сайт/ссылка-подписки\nили vless://… / hy2://…");input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);input.setText(initial);input.setMinLines(4);input.setMaxLines(9);input.setPadding(dp(20),dp(10),dp(20),dp(10));
+    private void refreshSavedSubscription(){
+        if(refreshingSubscription || ProxyService.running || ProxyService.starting)return;
+        String url=prefs.getString("subscription_url","").trim();
+        if(url.isEmpty()){toast("Сначала добавьте подписку");return;}
+        refreshingSubscription=true;
+        updateSubscription.setText("Обновление…");
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+            android.graphics.drawable.RotateDrawable spinner=new android.graphics.drawable.RotateDrawable();
+            spinner.setDrawable(new ActionIcon(this,ActionIcon.Kind.REFRESH,ACCENT));
+            spinner.setFromDegrees(0);
+            spinner.setToDegrees(360);
+            refreshSubscription.setImageDrawable(spinner);
+            refreshSpin=android.animation.ValueAnimator.ofInt(0,10000);
+            refreshSpin.setInterpolator(new android.view.animation.LinearInterpolator());
+            refreshSpin.setDuration(950);
+            refreshSpin.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            refreshSpin.addUpdateListener(animator->spinner.setLevel((Integer)animator.getAnimatedValue()));
+            refreshSpin.start();
+        }
+        render();
+        new Thread(()->{
+            try{
+                SubscriptionFetcher.Result result=SubscriptionFetcher.fetch(url);
+                runOnUiThread(()->finishRefresh(url,result,null));
+            }catch(Exception e){
+                runOnUiThread(()->finishRefresh(url,null,e));
+            }
+        },"subscription-refresh").start();
+    }
+
+    private void finishRefresh(String url,SubscriptionFetcher.Result result,Exception failure){
+        if(isDestroyed() || isFinishing())return;
+        refreshingSubscription=false;
+        if(refreshSpin!=null){refreshSpin.cancel();refreshSpin=null;}
+        refreshSubscription.setImageDrawable(new ActionIcon(this,ActionIcon.Kind.REFRESH,INK));
+        updateSubscription.setText("Обновить");
+        render();
+        if(!url.equals(prefs.getString("subscription_url","")))return;
+        try{
+            if(failure!=null)throw failure;
+            saveSubscription(result,url);
+            if(result.skipped==0)toast("Подписка обновлена · серверов "+result.profiles.size());
+            else showSubscriptionWarnings(result,"Подписка обновлена");
+        }catch(Exception e){
+            toast(ProxyService.running || ProxyService.starting
+                ?"Остановите прокси перед обновлением серверов"
+                :"Не удалось обновить подписку. Повторите попытку.");
+        }
+    }
+
+    private int saveSubscription(SubscriptionFetcher.Result result,String url)throws Exception{
+        int added=mergeProfiles(result.profiles,url,result.status);
+        prefs.edit().putString(HappRouting.key(url),result.routing).apply();
+        return added;
+    }
+
+    private void showSubscriptionWarnings(SubscriptionFetcher.Result result,String title){
+        new AlertDialog.Builder(this).setTitle(title)
+            .setMessage("Серверов: "+result.profiles.size()+"\nПропущено: "+result.skipped+"\n\n"+String.join("\n",result.warnings))
+            .setPositiveButton("Закрыть",null).show();
+    }
+
+    private void importDialog(){
+        EditText input=new EditText(this);input.setHint("https://ваш-сайт/ссылка-подписки\nили vless://… / hy2://…");input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);input.setMinLines(4);input.setMaxLines(9);input.setPadding(dp(20),dp(10),dp(20),dp(10));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Импорт серверов / подписки").setMessage("Вставьте HTTPS-ссылку подписки либо список URI. Поддерживаются текстовые и Base64-подписки VLESS/Hysteria2.").setView(input).setNegativeButton("Отмена",null).setPositiveButton("Импортировать",null).create();
         dialog.setOnShowListener(d->{
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
@@ -817,7 +881,12 @@ public class MainActivity extends Activity {
                             SubscriptionFetcher.Result result=SubscriptionFetcher.fetch(value);
                             runOnUiThread(()->{
                                 if(isFinishing() || isDestroyed() || !dialog.isShowing())return;
-                                try {int added=mergeProfiles(result.profiles,value,result.status);prefs.edit().putString(HappRouting.key(value),result.routing).apply();dialog.dismiss();String summary=(result.routing.isEmpty()?"Happ: профиль не получен. ":"Happ: правила импортированы. ")+"Серверов: "+result.profiles.size()+". Добавлено: "+added;if(result.skipped>0)new AlertDialog.Builder(this).setTitle("Подписка импортирована").setMessage(summary+"\nПропущено: "+result.skipped+"\n\n"+String.join("\n",result.warnings)).setPositiveButton("Закрыть",null).show();else toast(summary);}
+                                try {
+                                    int added=saveSubscription(result,value);
+                                    dialog.dismiss();
+                                    if(result.skipped>0)showSubscriptionWarnings(result,"Подписка импортирована");
+                                    else toast("Добавлено серверов: "+added);
+                                }
                                 catch(Exception e){input.setEnabled(true);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);input.setError(e.getMessage());}
                             });
                         } catch(Exception e) {
@@ -829,7 +898,6 @@ public class MainActivity extends Activity {
                     catch(Exception e){input.setError(e.getMessage()==null?"Проверьте ссылку":e.getMessage());}
                 }
             });
-            if(autoFetch)dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         });dialog.show();
     }
     private int mergeProfiles(List<JSONObject> parsed,String source,SubscriptionStatus subscription) throws Exception {
@@ -978,10 +1046,10 @@ public class MainActivity extends Activity {
         compatibleVpn.setEnabled(!PhoneVpnService.running && !PhoneVpnService.starting && !PhoneVpnService.stopping && !pendingPhoneVpn);
         udp443.setEnabled(compatibleVpn.isEnabled());
         start.setText(active?"Выключить прокси":"Включить прокси");credentials.setVisibility(requireAuth.isChecked()?View.VISIBLE:View.GONE);
-        serverChoice.setEnabled(!active);udpServerChoice.setEnabled(!active);port.setEnabled(!active);requireAuth.setEnabled(!active);user.setEnabled(!active && requireAuth.isChecked());password.setEnabled(!active && requireAuth.isChecked());importButton.setEnabled(!active);remove.setEnabled(!active && profiles.length()>0);
+        serverChoice.setEnabled(!active);udpServerChoice.setEnabled(!active);port.setEnabled(!active);requireAuth.setEnabled(!active);user.setEnabled(!active && requireAuth.isChecked());password.setEnabled(!active && requireAuth.isChecked());importButton.setEnabled(!active && !refreshingSubscription);remove.setEnabled(!active && !refreshingSubscription && profiles.length()>0);
         if(probe!=null){probe.setEnabled(ProxyService.running && !probing);probe.setText(probing?"Проверка…":"Проверить");}
-        if(refreshSubscription!=null)refreshSubscription.setEnabled(!active);
-        if(updateSubscription!=null)updateSubscription.setEnabled(!active && !prefs.getString("subscription_url","").isEmpty());
+        if(refreshSubscription!=null)refreshSubscription.setEnabled(!active && !refreshingSubscription);
+        if(updateSubscription!=null)updateSubscription.setEnabled(!active && !refreshingSubscription && !prefs.getString("subscription_url","").isEmpty());
         if(mtprotoToggle!=null){mtprotoToggle.setEnabled(!ProxyService.starting);mtprotoToggle.setText(ProxyService.mtgStarting?"Отменить запуск":ProxyService.mtgRunning?"Выключить MTProto":"Включить MTProto");mtprotoPort.setEnabled(!ProxyService.mtgRunning && !ProxyService.mtgStarting && !ProxyService.starting);mtprotoCopy.setEnabled(ProxyService.mtgRunning);mtprotoOpen.setEnabled(ProxyService.mtgRunning);mtprotoStatus.setText(ProxyService.mtgStatus);}
         details.setText(ProxyService.status+(ProxyService.error.isEmpty()?"":"\n"+ProxyService.error)+(probePhase.isEmpty()?"":"\n"+probePhase));
         hotspot.setText(ProxyService.hotspotPending?"Отменить":ProxyService.hotspotOn?"Выключить сеть":"Локальная сеть");hotspotDetails.setText(ProxyService.hotspotInfo);showAddress();
@@ -1270,6 +1338,6 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onResume(){super.onResume();try{setRecentsVisibility(true);}catch(RuntimeException ignored){}if(connectionControl!=null)connectionControl.foreground(currentPage==0);handler.removeCallbacks(refresh);handler.post(refresh);}
-    @Override protected void onDestroy(){if(updateDialog!=null)updateDialog.dismiss();if(shizukuNetwork!=null)shizukuNetwork.close();if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();if(journalDialog!=null)journalDialog.dismiss();super.onDestroy();}
+    @Override protected void onDestroy(){if(refreshSpin!=null)refreshSpin.cancel();if(updateDialog!=null)updateDialog.dismiss();if(shizukuNetwork!=null)shizukuNetwork.close();if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();if(journalDialog!=null)journalDialog.dismiss();super.onDestroy();}
     @Override protected void onPause(){for(DisclosureView panel:disclosures)panel.finish();vpnHome.finish();proxyHome.finish();mtHome.finish();if(bottomNavigation!=null)bottomNavigation.finish();for(NavigationItem item:navigation)item.finish();++transitionGeneration;for(int i=0;i<pages.size();i++){LinearLayout page=pages.get(i);page.animate().cancel();page.animate().withEndAction(null);page.setAlpha(1);page.setTranslationX(0);page.setScaleX(1);page.setScaleY(1);page.setVisibility(i==currentPage?View.VISIBLE:View.GONE);}if(connectionControl!=null)connectionControl.foreground(false);save();handler.removeCallbacks(refresh);super.onPause();}
 }
