@@ -67,6 +67,7 @@ jobs:
           javac -cp /tmp/colpak-json.jar -d /tmp/colpak-tests app/src/main/java/ru/colpak/share/PhoneVpnConfig.java tests/PhoneVpnConfigTest.java
           java -cp /tmp/colpak-tests:/tmp/colpak-json.jar PhoneVpnConfigTest
           python3 tests/hotspot_dns.py /tmp/colpak-dns-check tests/phone-vpn-split.json
+          python3 tests/phone_vpn_compatibility.py /tmp/colpak-dns-check --no-auth --hotspot-tls
           python3 tests/system_dns_startup.py /tmp/colpak-dns-check
       - name: Remove temporary keystore
         if: always()

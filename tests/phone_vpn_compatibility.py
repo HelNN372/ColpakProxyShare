@@ -17,12 +17,12 @@ def checksum(data):
 def ipv4(payload,proto,source='172.19.0.2',dest='198.51.100.7'):
     head=struct.pack('!BBHHHBBH4s4s',0x45,0,20+len(payload),1234,0,64,proto,0,socket.inet_aton(source),socket.inet_aton(dest))
     return head[:10]+struct.pack('!H',checksum(head))+head[12:]+payload
-def tcp(seq,ack,flags,data=b''):
-    source=socket.inet_aton('172.19.0.2');dest=socket.inet_aton('198.51.100.7')
-    head=struct.pack('!HHIIBBHHH',43000,443,seq,ack,5<<4,flags,65535,0,0)
+def tcp(seq,ack,flags,data=b'',src='172.19.0.2',port=43000):
+    source=socket.inet_aton(src);dest=socket.inet_aton('198.51.100.7')
+    head=struct.pack('!HHIIBBHHH',port,443,seq,ack,5<<4,flags,65535,0,0)
     pseudo=source+dest+struct.pack('!BBH',0,6,len(head)+len(data))
     head=head[:16]+struct.pack('!H',checksum(pseudo+head+data))+head[18:]
-    return ipv4(head+data,6)
+    return ipv4(head+data,6,src)
 def recv_packet(s,proto,port,timeout=5):
     s.settimeout(timeout)
     end=time.monotonic()+timeout
@@ -49,7 +49,11 @@ class Socks(socketserver.BaseRequestHandler):
             self.server.calls.append((cmd,host,port))
             if cmd==1:
                 s.sendall(b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00');
-                if port==53:
+                if '--hotspot-tls' in sys.argv:
+                    assert port == 443
+                    assert exact(s, len(hello)) == hello, 'ClientHello changed'
+                    s.sendall(TOKEN)
+                elif port==53:
                     query=exact(s,struct.unpack('!H',exact(s,2))[0]);kind=struct.unpack('!H',query[-4:-2])[0];assert kind==1
                     answer=query[:2]+struct.pack('!HHHHH',0x8180,1,1,0,0)+query[12:]+b'\xc0\x0c'+struct.pack('!HHIH',1,1,60,4)+socket.inet_aton('198.51.100.7')
                     s.sendall(struct.pack('!H',len(answer))+answer)
@@ -76,11 +80,25 @@ else:
     allow_udp443=False
 # The separate hotspot_dns test covers production DoH, while this packet fixture
 # retains its in-process SOCKS DNS responder.
-fixture_config=json.loads(config_path.read_text())
-assert fixture_config["dns"]["servers"][0]["type"]=="https"
-fixture_config["dns"]["servers"][0]={"type":"tcp","tag":"vpn-dns","server":"9.9.9.9","server_port":53,"detour":"shared-proxy"}
-config_path=ROOT/"phone-vpn-packet-fixture.json"
-config_path.write_text(json.dumps(fixture_config))
+if '--hotspot-tls' in sys.argv:
+    import ssl
+    config_path = ROOT / 'phone-vpn-split.json'
+    ctx = ssl.create_default_context()
+    ctx.set_alpn_protocols(['http/1.1'] + [str(i) + 'x'*200 for i in range(8)])
+    out = ssl.MemoryBIO()
+    client = ctx.wrap_bio(ssl.MemoryBIO(), out, server_hostname='www.example.org')
+    try:
+        client.do_handshake()
+    except ssl.SSLWantReadError:
+        pass
+    hello = out.read()
+    assert len(hello) > 1280
+else:
+    fixture_config=json.loads(config_path.read_text())
+    assert fixture_config["dns"]["servers"][0]["type"]=="https"
+    fixture_config["dns"]["servers"][0]={"type":"tcp","tag":"vpn-dns","server":"9.9.9.9","server_port":53,"detour":"shared-proxy"}
+    config_path=ROOT/"phone-vpn-packet-fixture.json"
+    config_path.write_text(json.dumps(fixture_config))
 inherited='--inherited' in sys.argv
 bridge=None
 log=open(ROOT/'phone-vpn.log','w')
@@ -104,6 +122,29 @@ try:
         peer.sendmsg([b'T'],[(socket.SOL_SOCKET,socket.SCM_RIGHTS,array.array('i',[engine_tun.fileno()]))])
         engine_tun.close();assert exact(peer,1)==b'R';peer.close();bridge.close()
         print('PASS Android-style private TUN descriptor handoff and stack readiness without root',flush=True)
+    if '--hotspot-tls' in sys.argv:
+        for port, delay in enumerate((0.025, 0.45), 43100):
+            def send(seq, ack, flags, payload=b''):
+                fake_tun.send(tcp(seq, ack, flags, payload, '10.140.231.52', port))
+            send(1000, 0, 2)
+            syn = recv_packet(fake_tun, 6, port)
+            assert syn[13] & 0x12 == 0x12
+            ack = (struct.unpack('!I', syn[4:8])[0]+1) % (2**32)
+            send(1001, ack, 0x10)
+            for i in range(0, len(hello), 1200):
+                send(1001+i, ack, 0x18, hello[i:i+1200])
+                if i == 0:
+                    time.sleep(delay)
+            received = b''
+            for _ in range(20):
+                reply = recv_packet(fake_tun, 6, port)
+                assert not server.errors, server.errors
+                received += reply[(reply[12] >> 4)*4:]
+                if received == TOKEN:
+                    break
+            assert received == TOKEN, received
+            print('PASS segmented hotspot ClientHello', len(hello), 'bytes, delay', delay)
+        sys.exit(0)
     def query(kind,number):
         return struct.pack('!HHHHHH',number,0x0100,1,0,0,0)+b'\x04test\x07example\x00'+struct.pack('!HH',kind,1)
     for kind,number in [(1,100),(28,101),(65,102)]:
