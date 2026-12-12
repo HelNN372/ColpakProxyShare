@@ -71,7 +71,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/colpak.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.32
+          name: ColpakProxyShare-2.0.33
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -80,5 +80,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.32 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
-          gh release create v2.0.32 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.32" --notes "Обновления: восстановление загрузки и установки, прогресс, повтор и отмена, увеличенное окно с анимацией снизу."
+          if gh release view v2.0.33 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
+          gh release create v2.0.33 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.33" --notes "Новый главный экран с таймером, компактной подпиской и списком серверов. Управление ROOT-раздачей во вкладке Устройства."

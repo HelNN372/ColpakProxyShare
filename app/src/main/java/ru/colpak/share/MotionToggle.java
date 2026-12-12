@@ -25,11 +25,11 @@ public final class MotionToggle extends CompoundButton {
     @Override public boolean onTouchEvent(MotionEvent e){boolean result=super.onTouchEvent(e);invalidate();return result;}
     @Override protected void onDraw(Canvas c){
         float d=getResources().getDisplayMetrics().density,x=getWidth()/2f,y=getHeight()/2f;
-        paint.setStyle(Paint.Style.FILL);paint.setColor(Color.rgb((int)(37+123*progress),(int)(50+190*progress),(int)(70+139*progress)));paint.setAlpha(isEnabled()?255:140);c.drawRoundRect(x-27*d,y-15*d,x+27*d,y+15*d,15*d,15*d,paint);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(Color.rgb((int)(36+151*progress),(int)(37+143*progress),(int)(55+200*progress)));paint.setAlpha(isEnabled()?255:140);c.drawRoundRect(x-27*d,y-15*d,x+27*d,y+15*d,15*d,15*d,paint);
         float knob=x+(-12+24*progress)*d,stretch=isPressed()?2*d:0;
-        paint.setColor(isEnabled()?0xffF1F5FF:0xffA2AFC2);c.drawRoundRect(knob-11*d-stretch,y-11*d,knob+11*d+stretch,y+11*d,11*d,11*d,paint);
-        paint.setColor(0xff23443E);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f*d);paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setColor(isEnabled()?0xffF6F5FF:0xffAAADC3);c.drawRoundRect(knob-11*d-stretch,y-11*d,knob+11*d+stretch,y+11*d,11*d,11*d,paint);
+        paint.setColor(0xff35305C);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f*d);paint.setStrokeCap(Paint.Cap.ROUND);
         if(progress>.5f){paint.setAlpha((int)((progress-.5f)*510));c.drawLine(knob-4*d,y,knob-d,y+3*d,paint);c.drawLine(knob-d,y+3*d,knob+5*d,y-4*d,paint);}else{paint.setAlpha((int)((.5f-progress)*510));c.drawLine(knob-3*d,y,knob+3*d,y,paint);}paint.setAlpha(255);
-        if(isFocused()){paint.setColor(0xffA0F0D1);c.drawRoundRect(x-30*d,y-18*d,x+30*d,y+18*d,18*d,18*d,paint);}
+        if(isFocused()){paint.setColor(0xffBBB4FF);c.drawRoundRect(x-30*d,y-18*d,x+30*d,y+18*d,18*d,18*d,paint);}
     }
 }

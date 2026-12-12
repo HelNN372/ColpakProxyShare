@@ -8,8 +8,8 @@ public final class DisclosureView extends LinearLayout {
     private final TextView header,body;private final String title;private boolean open;private ValueAnimator motion;private int generation;
     public DisclosureView(Context c,String title,String description){super(c);this.title=title;setOrientation(VERTICAL);
         float d=getResources().getDisplayMetrics().density;
-        header=new TextView(c);header.setTextColor(0xffA0F0D1);header.setTextSize(13);header.setPadding(0,(int)(12*d),0,(int)(12*d));header.setMinHeight((int)(48*d));header.setFocusable(true);addView(header,new LayoutParams(-1,-2));
-        body=new TextView(c);body.setText(description);body.setTextColor(0xffA2AFC2);body.setTextSize(13);body.setLineSpacing(3*d,1);body.setVisibility(GONE);addView(body,new LayoutParams(-1,-2));label();header.setOnClickListener(v->{header.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);expand(!open);});
+        header=new TextView(c);header.setTextColor(0xffBBB4FF);header.setTextSize(13);header.setPadding(0,(int)(12*d),0,(int)(12*d));header.setMinHeight((int)(48*d));header.setFocusable(true);addView(header,new LayoutParams(-1,-2));
+        body=new TextView(c);body.setText(description);body.setTextColor(0xffAAADC3);body.setTextSize(13);body.setLineSpacing(3*d,1);body.setVisibility(GONE);addView(body,new LayoutParams(-1,-2));label();header.setOnClickListener(v->{header.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);expand(!open);});
     }
     private void label(){header.setText(title+(open?"  −":"  +"));header.setContentDescription(title+(open?", свернуть":", развернуть"));header.setSelected(open);}
     private void expand(boolean value){

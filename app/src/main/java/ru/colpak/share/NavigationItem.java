@@ -15,11 +15,11 @@ public final class NavigationItem extends View {
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(info);info.setClassName("android.widget.Button");info.setSelected(isSelected());}
     @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float d=getResources().getDisplayMetrics().density,x=getWidth()/2f;canvas.save();canvas.translate(x,(26-emphasis*2)*d);canvas.scale(d*(1+.08f*emphasis),d*(1+.04f*emphasis));
         p.setStyle(Paint.Style.FILL);
-        p.setColor(blend(0xffA2AFC2,0xffA0F0D1));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+        p.setColor(blend(0xffAAADC3,0xffBBB4FF));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
         if(kind==0){canvas.drawArc(-9,-9,9,9,-48,276,false,p);canvas.drawLine(0,-12,0,0,p);}
         if(kind==1){canvas.drawCircle(-8,0,3,p);canvas.drawCircle(8,-8,3,p);canvas.drawCircle(8,8,3,p);canvas.drawLine(-5,-2,5,-7,p);canvas.drawLine(-5,2,5,7,p);}
         if(kind==2){Path path=new Path();path.moveTo(-11,-2);path.lineTo(12,-10);path.lineTo(8,11);path.lineTo(0,5);path.lineTo(-4,9);path.lineTo(-4,1);path.close();canvas.drawPath(path,p);canvas.drawLine(-4,1,8,-6,p);canvas.drawLine(0,5,8,-6,p);}
         if(kind==3){for(int i=0;i<3;i++){float y=-8+i*8;canvas.drawLine(-10,y,10,y,p);p.setStyle(Paint.Style.FILL);canvas.drawCircle(i==1?-4:4,y,3,p);p.setStyle(Paint.Style.STROKE);}}
-        canvas.restore();p.setStyle(Paint.Style.FILL);p.setColor(blend(0xffA2AFC2,0xffF1F5FF));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);p.setTextAlign(Paint.Align.CENTER);canvas.drawText(label,x,getHeight()-11*d,p);
+        canvas.restore();p.setStyle(Paint.Style.FILL);p.setColor(blend(0xffAAADC3,0xffF6F5FF));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);p.setTextAlign(Paint.Align.CENTER);canvas.drawText(label,x,getHeight()-11*d,p);
     }
 }
