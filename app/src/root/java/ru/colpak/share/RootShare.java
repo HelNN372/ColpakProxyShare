@@ -13,6 +13,7 @@ final class RootShare {
     static volatile String status="Root-раздача выключена";
     private static Process process;
     private static boolean busy;
+    private static boolean requested;
     private static volatile long generation;
     private static String hotspot()throws Exception{
         ArrayList<String> found=new ArrayList<>();
@@ -22,6 +23,7 @@ final class RootShare {
             if(!n.isUp() || !n.getName().matches("(ap_br_(wlan|softap)[0-9]+|softap[0-9]+|ap[0-9]+)"))continue;
             for(InetAddress a:Collections.list(n.getInetAddresses()))if(a instanceof Inet4Address && a.isSiteLocalAddress()){found.add(n.getName());break;}
         }
+        if(found.isEmpty())return null;
         if(found.size()!=1)throw new IOException("Нужна одна активная системная точка доступа (ap_br_wlan / softap)");
         return found.get(0);
     }
@@ -35,15 +37,46 @@ final class RootShare {
         throw new IOException("TUN Колпака не найден");
     }
     static synchronized void start(){
-        if(busy || process!=null)return;
-        if(!PhoneVpnService.running || !ProxyService.running){status="Сначала включите личный VPN и системную точку доступа";ProxyService.diagnostic("Root: "+status);return;}
-        busy=true;status="Запрашиваем root…";ProxyService.diagnostic(status);long token=++generation;
+        if(!PhoneVpnService.running || !ProxyService.running){
+            status="Сначала включите личный VPN";
+            return;
+        }
+        requested=true;
+        if(busy)return;
+        busy=true;
+        long token=++generation;
+        status="Проверяем точку доступа…";
         new Thread(()->run(token),"root-share").start();
     }
+
+    private static boolean current(long token){
+        return token==generation && PhoneVpnService.running && ProxyService.running;
+    }
+
+    private static String awaitHotspot(long token)throws Exception{
+        while(current(token)){
+            String ap=hotspot();
+            synchronized(RootShare.class){
+                if(!current(token))return null;
+                if(ap!=null){
+                    status="Запрашиваем root…";
+                    ProxyService.diagnostic(status);
+                    return ap;
+                }
+                status="Ожидание точки доступа Android";
+                RootShare.class.wait(2000);
+            }
+        }
+        return null;
+    }
+
     private static void run(long token){
         Process child=null;
+        boolean ready=false;
         try{
-            String ap=hotspot(),vpn=tun(),gateway=null;
+            String ap=awaitHotspot(token);
+            if(ap==null)return;
+            String vpn=tun(),gateway=null;
             for(InetAddress address:Collections.list(NetworkInterface.getByName(ap).getInetAddresses())){
                 if(address instanceof Inet4Address && address.isSiteLocalAddress()){gateway=address.getHostAddress();break;}
             }
@@ -99,8 +132,8 @@ final class RootShare {
             child=new ProcessBuilder("su","-c",script).redirectErrorStream(true).start();
             synchronized(RootShare.class){if(token!=generation){child.getOutputStream().close();return;}process=child;}
             BufferedReader reader=new BufferedReader(new InputStreamReader(child.getInputStream()));
-            long end=android.os.SystemClock.elapsedRealtime()+20000;boolean ready=false;
-            while(child.isAlive() && android.os.SystemClock.elapsedRealtime()<end){
+            long end=android.os.SystemClock.elapsedRealtime()+20000;
+            while(current(token) && child.isAlive() && android.os.SystemClock.elapsedRealtime()<end){
                 if(reader.ready()){String line=reader.readLine();if("COLPAK_READY".equals(line)){ready=true;break;}if(line!=null&&!devices.accept(line))ProxyService.diagnostic("Root: "+line);}
                 else Thread.sleep(100);
             }
@@ -160,8 +193,37 @@ final class RootShare {
         }catch(Exception e){synchronized(RootShare.class){if(token==generation){status="Root: "+e.getMessage();ProxyService.diagnostic(status); }}}
         finally{
             if(child!=null){try{child.getOutputStream().close();}catch(Exception ignored){}try{if(!child.waitFor(5,TimeUnit.SECONDS))child.destroy();}catch(Exception ignored){}}
-            synchronized(RootShare.class){if(process==child)process=null;busy=false;ClientLimits.stopPortal();ClientLimits.status="Ограничения не запущены";devices.stop();if(status.startsWith("Root-маршруты") || status.startsWith("Запрашиваем"))status="Root-раздача выключена";}
+            // Resume waiting only after an active hotspot disappeared. A denied
+            // root request or a route failure must not trigger repeated prompts.
+            boolean disconnected=false;
+            if(ready && current(token)){
+                try{disconnected=hotspot()==null;}catch(Exception ignored){}
+            }
+            synchronized(RootShare.class){
+                if(process==child)process=null;
+                busy=false;
+                ClientLimits.stopPortal();
+                ClientLimits.status="Ограничения не запущены";
+                devices.stop();
+                boolean newSession=token!=generation;
+                if(requested && (newSession || disconnected) && PhoneVpnService.running && ProxyService.running){
+                    start();
+                }else{
+                    requested=false;
+                    if(!newSession && status.startsWith("Root-маршруты"))
+                        status="Раздача остановлена. Проверьте журнал";
+                }
+            }
         }
     }
-    static synchronized void stop(){++generation;devices.stop();status="Root-раздача выключена";ProxyService.diagnostic(status);if(process!=null)try{process.getOutputStream().close();}catch(Exception ignored){}}
+
+    static synchronized void stop(){
+        requested=false;
+        ++generation;
+        RootShare.class.notifyAll();
+        devices.stop();
+        status="Root-раздача выключена";
+        ProxyService.diagnostic(status);
+        if(process!=null)try{process.getOutputStream().close();}catch(IOException ignored){}
+    }
 }

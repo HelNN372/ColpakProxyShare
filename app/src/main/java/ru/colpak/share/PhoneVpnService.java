@@ -203,6 +203,7 @@ public class PhoneVpnService extends VpnService {
             main.post(()->{
                 if(destroyed || session!=current || !lifecycle.ready(current.id))return;
                 handlesDns=splitDns;starting=false;connectedSince=SystemClock.elapsedRealtime();running=true;status="VPN включён → SOCKS5 "+activePort+" → "+ProxyService.activeProfile;
+                if(Edition.ROOT)RootShare.start();
                 ProxyService.diagnostic(status+". Общий порт продолжает обслуживать локальную сеть.");
                 getSystemService(NotificationManager.class).notify(2,notification());
             });
@@ -218,6 +219,7 @@ public class PhoneVpnService extends VpnService {
             final String result=failure;
             main.post(()->{
                 if(destroyed || session!=current || !lifecycle.finished(current.id))return;
+                if(Edition.ROOT && !current.cancelled)RootShare.stop();
                 session=null;running=false;connectedSince=0;starting=false;stopping=false;
                 if(result!=null){status=result;ProxyService.diagnostic(result);}
                 stopSelf();

@@ -296,7 +296,7 @@ public class MainActivity extends Activity {
                 udp443.setOnCheckedChangeListener((control,allowed)->prefs.edit().putBoolean("vpn_udp443",allowed).apply());
             }
         });
-        explain(stabilityCard,"Как работают настройки","Совместимый режим сохраняет IPv4, DNS через HTTPS внутри VPN и MTU 1280. UDP/443 можно включить отдельно. Другой IPv4 UDP доступен в обоих режимах. Чтобы изменить настройки, выключите личный VPN и включите его снова. После перезапуска VPN включите ROOT-раздачу заново.");
+        explain(stabilityCard,"Как работают настройки","Совместимый режим сохраняет IPv4, DNS через HTTPS внутри VPN и MTU 1280. UDP/443 можно включить отдельно. Другой IPv4 UDP доступен в обоих режимах. Чтобы изменить настройки, выключите личный VPN и включите его снова. В ROOT-версии раздача запускается автоматически при включённой точке доступа.");
         LinearLayout authCard=card(pages.get(3),"","Порты и доступ");
         LinearLayout proxyPortColumn=column(),mtPortColumn=column();
         port=field(proxyPortColumn,"HTTP / SOCKS5",prefs.getString("port","10808"),InputType.TYPE_CLASS_NUMBER);
@@ -374,8 +374,10 @@ public class MainActivity extends Activity {
         content.removeView(rootCard);rootControls=rootCard;
         Button accessPoint=button("Точка доступа Android",false);addButton(rootCard,accessPoint);accessPoint.setOnClickListener(v->openSystemHotspot());
         Switch rootDirect=new Switch(this);rootDirect.setText(".ru, .su, .рф и свои домены напрямую");rootDirect.setTextColor(INK);rootDirect.setChecked(prefs.getBoolean("root_direct_ru",true));rootCard.addView(rootDirect);
-        rootDirect.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("root_direct_ru",on).apply();toast("Переподключите личный VPN и Root-раздачу");});
-        rootShareInfo=text(RootShare.status,13,MUTED);rootCard.addView(rootShareInfo);
+        rootDirect.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("root_direct_ru",on).apply();toast("Переподключите личный VPN");});
+        rootCard.addView(text("При включении VPN раздача запустится автоматически, как только будет доступна точка доступа Android.",13,MUTED));
+        gap(rootCard,8);
+        rootShareInfo=text(RootShare.status,13,ACCENT);rootCard.addView(rootShareInfo);
         Button rootStart=button("Включить Root-раздачу",false),rootStop=button("Остановить",false);pair(rootCard,rootStart,rootStop);
         rootStart.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Экспериментальная Root-раздача").setMessage("Требуются активный личный VPN и системная точка доступа. Для клиентов будут добавлены временные маршруты в TUN и разрешения IPv4 FORWARD. Аппаратный/BPF offload может обходить их; это не kill switch. При наличии профиля Happ используются его правила на Xray; иначе работают локальные исключения Root. Проверьте IP клиента.").setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,w)->{RootShare.start();render();}).show());
         rootStop.setOnClickListener(v->{RootShare.stop();render();});
