@@ -129,7 +129,7 @@ public class MainActivity extends Activity {
         EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setInputType(type);e.setText(value);e.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable inputShape=shape(0xff121924,14);inputShape.setStroke(dp(1),0xff384D63);e.setBackground(inputShape);e.setSelectAllOnFocus(true);e.setMinHeight(dp(52));e.setIncludeFontPadding(true);parent.addView(e,new LinearLayout.LayoutParams(-1,-2));gap(parent,10);return e;
     }
     @Override public void onCreate(Bundle saved){
-        super.onCreate(saved);if(Edition.ROOT)ClientLimits.init(this);
+        super.onCreate(saved);apkUpdate=new ApkUpdate(this);if(Edition.ROOT)ClientLimits.init(this);
         prefs=getSharedPreferences("share",MODE_PRIVATE);
         if(saved!=null){pendingPhoneVpn=saved.getBoolean("pendingPhoneVpn",false);pendingPhoneVpnSince=saved.getLong("pendingPhoneVpnSince",SystemClock.elapsedRealtime());vpnPermissionPending=saved.getBoolean("vpnPermissionPending",false);vpnServiceRequestedAt=saved.getLong("vpnServiceRequestedAt",0);}
         if(!prefs.contains("password")){byte[] b=new byte[9];new SecureRandom().nextBytes(b);prefs.edit().putString("password",Base64.getUrlEncoder().withoutPadding().encodeToString(b)).putString("user","colpak").apply();}
@@ -950,11 +950,13 @@ public class MainActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
+        apkUpdate.resume();
         handler.removeCallbacks(releasePoll);
         releasePoll.run();
     }
 
     @Override protected void onStop() {
+        apkUpdate.pause();
         handler.removeCallbacks(releasePoll);
         ++releaseRequest;
         pendingRelease = null;
@@ -962,6 +964,10 @@ public class MainActivity extends Activity {
     }
 
     private void checkRelease(boolean manual) {
+        if (apkUpdate.hasDownload()) {
+            if (manual) apkUpdate.reopen();
+            return;
+        }
         final int request = ++releaseRequest;
         new Thread(() -> {
             try {
@@ -990,22 +996,98 @@ public class MainActivity extends Activity {
         ReleaseCheck release = pendingRelease;
         if (release == null || !hasWindowFocus() || isFinishing() || isDestroyed()) return;
         pendingRelease = null;
-        if (release.version.equals(dismissedRelease)) return;
+        if (apkUpdate.hasDownload() || release.version.equals(dismissedRelease)) return;
         dismissedRelease = release.version;
-        new AlertDialog.Builder(this).setTitle("Доступно обновление")
-            .setMessage("Колпак " + (Edition.ROOT ? "ROOT" : "Standard") + " · версия " + release.version)
-            .setNegativeButton("Назад", null)
-            .setPositiveButton("Обновить", (dialog, which) -> {
-                ApkUpdate.start(this, release);
-            }).show();
+        updateSheet(release, "Доступна новая версия", -2, "Скачать", () -> apkUpdate.start(release), null, true);
+    }
+
+    private ApkUpdate apkUpdate;
+    private Dialog updateDialog;
+    private Button updateCheck, updateAction, updateCancel;
+    private TextView updateTitle, updateStatus;
+    private ProgressBar updateProgress;
+
+    void closeUpdate() {
+        if (updateDialog != null) updateDialog.dismiss();
+        updateCheck.setText("Проверить");
+    }
+
+    private void createUpdateSheet() {
+        Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout panel = column();
+        panel.setPadding(dp(24), dp(24), dp(24), dp(18));
+        panel.setBackground(shape(CARD, 26));
+        scroll.addView(panel);
+        updateTitle = text("", 22, INK);
+        updateTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        panel.addView(updateTitle);
+        gap(panel, 12);
+        updateStatus = text("", 16, MUTED);
+        panel.addView(updateStatus);
+        updateProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        updateProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        updateProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        updateProgress.setMax(100);
+        panel.addView(updateProgress, new LinearLayout.LayoutParams(-1, dp(30)));
+        gap(panel, 8);
+        Button hide = button("Позже", false);
+        hide.setOnClickListener(v -> sheet.cancel());
+        updateAction = button("", true);
+        pair(panel, hide, updateAction);
+        updateCancel = button("Отменить загрузку", false);
+        addButton(panel, updateCancel);
+        sheet.setContentView(scroll);
+        sheet.setCanceledOnTouchOutside(true);
+        sheet.setOnCancelListener(d -> apkUpdate.hide());
+        sheet.setOnDismissListener(d -> { if (updateDialog == sheet) updateDialog = null; });
+        Window window = sheet.getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        window.setGravity(Gravity.BOTTOM);
+        window.setDimAmount(.55f);
+        window.setWindowAnimations(0);
+        scroll.setAlpha(0f);
+        sheet.setOnShowListener(d -> scroll.post(() -> {
+            scroll.setTranslationY(scroll.getHeight() + dp(18));
+            scroll.setAlpha(1f);
+            scroll.animate().translationY(0f).setDuration(290)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        }));
+        WindowManager.LayoutParams params = window.getAttributes();
+        params.y = dp(14);
+        params.width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(24));
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        window.setAttributes(params);
+        updateDialog = sheet;
+    }
+
+    void updateSheet(ReleaseCheck release, String status, int progress, String label,
+                     Runnable action, Runnable cancel, boolean visible) {
+        if (cancel != null) updateCheck.setText(progress == 100 && action != null
+            ? "Открыть установку" : "Открыть загрузку");
+        if (!visible || isFinishing() || isDestroyed()) return;
+        if (updateDialog == null || !updateDialog.isShowing()) createUpdateSheet();
+        updateTitle.setText("Колпак " + (Edition.ROOT ? "ROOT" : "Standard") + " · " + release.version);
+        updateStatus.setText(status);
+        updateProgress.setVisibility(progress == -2 ? View.GONE : View.VISIBLE);
+        updateProgress.setIndeterminate(progress == -1);
+        if (progress >= 0) updateProgress.setProgress(progress, true);
+        updateAction.setVisibility(action == null ? View.GONE : View.VISIBLE);
+        updateAction.setText(label);
+        updateAction.setOnClickListener(action == null ? null : v -> action.run());
+        updateCancel.setVisibility(cancel == null ? View.GONE : View.VISIBLE);
+        updateCancel.setText(action == null ? "Отменить загрузку" : "Удалить загрузку");
+        updateCancel.setOnClickListener(cancel == null ? null : v -> cancel.run());
+        if (!updateDialog.isShowing()) updateDialog.show();
     }
 
     private void addReleaseSettings(LinearLayout page) {
         LinearLayout panel = card(page, "", "Обновления приложения");
-        Button check = button("Проверить", false);
-        panel.addView(check);
+        updateCheck = button("Проверить", false);
+        panel.addView(updateCheck);
         panel.addView(text("Автоматическая проверка при открытии и каждые 20 минут.",13,MUTED));
-        check.setOnClickListener(v -> checkRelease(true));
+        updateCheck.setOnClickListener(v -> checkRelease(true));
     }
 
     private void addAdBlockSettings(LinearLayout page) {
@@ -1113,6 +1195,6 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onResume(){super.onResume();try{setRecentsVisibility(true);}catch(RuntimeException ignored){}if(ambient!=null)ambient.foreground(true);if(connectionControl!=null)connectionControl.foreground(currentPage==0);handler.removeCallbacks(refresh);handler.post(refresh);}
-    @Override protected void onDestroy(){if(shizukuNetwork!=null)shizukuNetwork.close();if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();if(journalDialog!=null)journalDialog.dismiss();super.onDestroy();}
+    @Override protected void onDestroy(){if(updateDialog!=null)updateDialog.dismiss();if(shizukuNetwork!=null)shizukuNetwork.close();if(mtQrDialog!=null)mtQrDialog.dismiss();if(serverPicker!=null)serverPicker.dismiss();if(journalDialog!=null)journalDialog.dismiss();super.onDestroy();}
     @Override protected void onPause(){for(DisclosureView panel:disclosures)panel.finish();vpnHome.finish();proxyHome.finish();mtHome.finish();if(ambient!=null)ambient.foreground(false);if(bottomNavigation!=null)bottomNavigation.finish();for(NavigationItem item:navigation)item.finish();++transitionGeneration;for(int i=0;i<pages.size();i++){LinearLayout page=pages.get(i);page.animate().cancel();page.animate().withEndAction(null);page.setAlpha(1);page.setTranslationX(0);page.setScaleX(1);page.setScaleY(1);page.setVisibility(i==currentPage?View.VISIBLE:View.GONE);}if(connectionControl!=null)connectionControl.foreground(false);save();handler.removeCallbacks(refresh);super.onPause();}
 }

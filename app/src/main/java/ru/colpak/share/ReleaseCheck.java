@@ -27,6 +27,14 @@ final class ReleaseCheck {
         return false;
     }
 
+    static ReleaseCheck restore(String version, String url, String installed, boolean root) {
+        if (!newer(version, installed)) return null;
+        String base = "https://github.com/" + REPO + "/releases/download/";
+        String file = "/ColpakProxyShare-" + (root ? "root" : "standard") + ".apk";
+        if (!url.equals(base + "v" + version + file) && !url.equals(base + version + file)) return null;
+        return new ReleaseCheck(version, url);
+    }
+
     static ReleaseCheck select(JSONObject release, String installed, boolean root) throws JSONException {
         if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null;
         String tag = release.getString("tag_name");
@@ -48,8 +56,9 @@ final class ReleaseCheck {
         HttpURLConnection conn = (HttpURLConnection)new URL("https://api.github.com/repos/" + REPO + "/releases/latest").openConnection();
         try {
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(8000);
+            conn.setUseCaches(false);
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(20000);
             conn.setRequestProperty("Accept","application/vnd.github+json");
             conn.setRequestProperty("User-Agent","ColpakProxyShare/" + installed);
             int status = conn.getResponseCode();
