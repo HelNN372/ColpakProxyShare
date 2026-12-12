@@ -118,7 +118,7 @@ public class PhoneVpnService extends VpnService {
             SharedPreferences preferences=getSharedPreferences("share",MODE_PRIVATE);
             boolean compatible=preferences.getBoolean("vpn_compatible",true);
             boolean allowUdp443=preferences.getBoolean("vpn_udp443",!compatible);
-            ProxyService.diagnostic("VPN телефона: "+(compatible?"IPv4, DNS-over-HTTPS через VPN, MTU 1280":"IPv4/IPv6, MTU 1500")
+            ProxyService.diagnostic("VPN телефона: "+(compatible?"IPv4, DNS-over-HTTPS через VPN, MTU "+PhoneVpnConfig.tunMtu(compatible,Edition.ROOT):"IPv4/IPv6, MTU 1500")
                 +" · UDP/443 "+(allowUdp443?"разрешён":"отклоняется"));
             java.util.List<String> domains=java.util.Collections.emptyList();
             if(!ProxyService.activeHapp && (Edition.ROOT ? preferences.getBoolean("root_direct_ru",true) : preferences.getBoolean(PacServer.BYPASS_RU,false))){
@@ -127,7 +127,7 @@ public class PhoneVpnService extends VpnService {
                 ProxyService.diagnostic("Root: прямые домены для клиентов: "+list);
             }
             boolean splitDns=compatible || !domains.isEmpty();
-            Builder builder=new Builder().setSession("Колпак VPN + раздача").setMtu(compatible?PhoneVpnConfig.COMPAT_MTU:1500).setBlocking(false)
+            Builder builder=new Builder().setSession("Колпак VPN + раздача").setMtu(PhoneVpnConfig.tunMtu(compatible,Edition.ROOT)).setBlocking(false)
                 .addAddress("172.19.0.2",30).addAddress("fdfe:dcba:9876::2",126).addDnsServer(splitDns ? PhoneVpnConfig.TUN_DNS : "9.9.9.9");
             if(splitDns)builder.addRoute(PhoneVpnConfig.TUN_DNS,32);
             boolean only=preferences.getBoolean("vpn_apps_only",false);
@@ -167,7 +167,7 @@ public class PhoneVpnService extends VpnService {
             }
             if(underlying!=null)setUnderlyingNetworks(new Network[]{underlying});
             ProxyService.diagnostic("DNS исключений: "+systemDns);
-            org.json.JSONObject routingConfig=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains,systemDns);
+            org.json.JSONObject routingConfig=PhoneVpnConfig.build(port,authenticate,user,password,compatible,allowUdp443,domains,systemDns,Edition.ROOT);
             AdBlock.apply(this,preferences,routingConfig,false);
             String config=routingConfig.toString();
             try(FileOutputStream output=openFileOutput(configName,MODE_PRIVATE)){output.write(config.getBytes(StandardCharsets.UTF_8));}

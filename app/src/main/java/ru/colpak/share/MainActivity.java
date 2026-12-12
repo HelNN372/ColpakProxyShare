@@ -296,7 +296,7 @@ public class MainActivity extends Activity {
                 udp443.setOnCheckedChangeListener((control,allowed)->prefs.edit().putBoolean("vpn_udp443",allowed).apply());
             }
         });
-        explain(stabilityCard,"Как работают настройки","Совместимый режим сохраняет IPv4, DNS через HTTPS внутри VPN и MTU 1280. UDP/443 можно включить отдельно. Другой IPv4 UDP доступен в обоих режимах. Чтобы изменить настройки, выключите личный VPN и включите его снова. В ROOT-версии раздача запускается автоматически при включённой точке доступа.");
+        explain(stabilityCard,"Как работают настройки","Совместимый режим сохраняет IPv4, DNS через HTTPS внутри VPN и MTU "+PhoneVpnConfig.tunMtu(true,Edition.ROOT)+". UDP/443 можно включить отдельно. Другой IPv4 UDP доступен в обоих режимах. Чтобы изменить настройки, выключите личный VPN и включите его снова. В ROOT-версии раздача запускается автоматически при включённой точке доступа.");
         LinearLayout authCard=card(pages.get(3),"","Порты и доступ");
         LinearLayout proxyPortColumn=column(),mtPortColumn=column();
         port=field(proxyPortColumn,"HTTP / SOCKS5",prefs.getString("port","10808"),InputType.TYPE_CLASS_NUMBER);

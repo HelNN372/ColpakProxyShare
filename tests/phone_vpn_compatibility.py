@@ -123,7 +123,7 @@ try:
         engine_tun.close();assert exact(peer,1)==b'R';peer.close();bridge.close()
         print('PASS Android-style private TUN descriptor handoff and stack readiness without root',flush=True)
     if '--hotspot-tls' in sys.argv:
-        for port, delay in enumerate((0.025, 0.45), 43100):
+        for port, (delay, size) in enumerate(((0.025,1200),(0.45,1200),(0.025,1460),(0.45,1460)), 43100):
             def send(seq, ack, flags, payload=b''):
                 fake_tun.send(tcp(seq, ack, flags, payload, '10.140.231.52', port))
             send(1000, 0, 2)
@@ -131,8 +131,8 @@ try:
             assert syn[13] & 0x12 == 0x12
             ack = (struct.unpack('!I', syn[4:8])[0]+1) % (2**32)
             send(1001, ack, 0x10)
-            for i in range(0, len(hello), 1200):
-                send(1001+i, ack, 0x18, hello[i:i+1200])
+            for i in range(0, len(hello), size):
+                send(1001+i, ack, 0x18, hello[i:i+size])
                 if i == 0:
                     time.sleep(delay)
             received = b''
@@ -143,7 +143,7 @@ try:
                 if received == TOKEN:
                     break
             assert received == TOKEN, received
-            print('PASS segmented hotspot ClientHello', len(hello), 'bytes, delay', delay)
+            print('PASS segmented hotspot ClientHello', len(hello), 'bytes, packet', size+40, 'delay', delay)
         sys.exit(0)
     def query(kind,number):
         return struct.pack('!HHHHHH',number,0x0100,1,0,0,0)+b'\x04test\x07example\x00'+struct.pack('!HH',kind,1)

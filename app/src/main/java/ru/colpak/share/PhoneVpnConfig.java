@@ -20,10 +20,15 @@ public final class PhoneVpnConfig {
         return build(port,authenticate,user,password,compatible,allowUdp443,directDomains,Collections.emptyList());
     }
     public static JSONObject build(int port,boolean authenticate,String user,String password,boolean compatible,boolean allowUdp443,List<String> directDomains,List<String> systemDns)throws Exception {
+        return build(port,authenticate,user,password,compatible,allowUdp443,directDomains,systemDns,false);
+    }
+    // Forwarded Wi-Fi clients can send full Ethernet-sized packets before PMTU discovery.
+    public static int tunMtu(boolean compatible,boolean root){return compatible && !root ? COMPAT_MTU : 1500;}
+    public static JSONObject build(int port,boolean authenticate,String user,String password,boolean compatible,boolean allowUdp443,List<String> directDomains,List<String> systemDns,boolean root)throws Exception {
         if(port<1024 || port>65535)throw new IllegalArgumentException("Некорректный порт локального SOCKS5");
         JSONObject socks=new JSONObject().put("type","socks").put("tag","shared-proxy").put("server","127.0.0.1").put("server_port",port).put("version","5");
         if(authenticate){if(user.isEmpty() || password.isEmpty())throw new IllegalArgumentException("Не заданы данные SOCKS5");socks.put("username",user).put("password",password);}
-        JSONObject tun=new JSONObject().put("type","tun").put("tag","phone-vpn").put("interface_name","colpak-vpn").put("mtu",compatible?COMPAT_MTU:1500)
+        JSONObject tun=new JSONObject().put("type","tun").put("tag","phone-vpn").put("interface_name","colpak-vpn").put("mtu",tunMtu(compatible,root))
             .put("address",new JSONArray().put("172.19.0.1/30").put("fdfe:dcba:9876::1/126")).put("stack","gvisor").put("auto_route",false);
         JSONObject config=new JSONObject().put("log",new JSONObject().put("level","info").put("timestamp",false))
             .put("inbounds",new JSONArray().put(tun)).put("outbounds",new JSONArray().put(socks))

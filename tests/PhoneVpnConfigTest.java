@@ -24,7 +24,8 @@ public class PhoneVpnConfigTest {
         Files.write(Paths.get("tests/phone-vpn-compatible-udp443.json"),udpEnabled.toString(2).getBytes(StandardCharsets.UTF_8));
         if(open.has("dns") || open.getJSONObject("route").has("rules"))throw new AssertionError("full mode must preserve original networking");
         JSONObject split=PhoneVpnConfig.build(32808,false,"","",true,true,
-            java.util.Collections.singletonList("ru"),java.util.Arrays.asList("127.0.0.1","127.0.0.1"));
+            java.util.Collections.singletonList("ru"),java.util.Arrays.asList("127.0.0.1","127.0.0.1"),true);
+        if(split.getJSONArray("inbounds").getJSONObject(0).getInt("mtu")!=1500)throw new AssertionError("root MTU");
         Files.write(Paths.get("tests/phone-vpn-split.json"),split.toString(2).getBytes(StandardCharsets.UTF_8));
         JSONObject dual=PhoneVpnConfig.build(32808,false,"","",false,true,
             java.util.Collections.singletonList("ru"),java.util.Collections.singletonList("127.0.0.1"));
