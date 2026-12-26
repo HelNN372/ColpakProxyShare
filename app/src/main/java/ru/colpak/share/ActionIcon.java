@@ -100,7 +100,7 @@ final class ActionIcon extends Drawable {
         button.setImageDrawable(new ActionIcon(context,kind,0xffEDFFFA));
         GradientDrawable surface = new GradientDrawable();
         surface.setCornerRadius(16 * context.getResources().getDisplayMetrics().density);
-        surface.setColor(0xff1B2A34);
+        surface.setColor(0xff2A2937);
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44BBB4FF),surface,null));
         return button;
     }

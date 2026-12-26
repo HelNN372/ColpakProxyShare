@@ -16,7 +16,7 @@ import java.util.*;
 public final class ServerPicker {
     public interface Selection { void selected(int index); }
     public interface Deletion { boolean delete(Set<Integer> indices); }
-    private static final int BG=0xff080F15,CARD=0xff121E27,INK=0xffF3FBFA,MUTED=0xffA0B8C0,ACCENT=0xff72ECD0;
+    private static final int BG=0xff101119,CARD=0xff1D1D28,INK=0xffFFF9EF,MUTED=0xffB2B1C1,ACCENT=0xffFFC178;
     public static String flag(JSONObject profile){
         String name=profile.optString("name","");
         for(int i=0;i<name.length();){int first=name.codePointAt(i),next=i+Character.charCount(first);if(first>=0x1f1e6 && first<=0x1f1ff && next<name.length()){int second=name.codePointAt(next);if(second>=0x1f1e6 && second<=0x1f1ff)return name.substring(i,next+Character.charCount(second));}i=next;}
@@ -124,16 +124,45 @@ public final class ServerPicker {
             removeSelected.setEnabled(!marked.isEmpty());
             removeSelected.setAlpha(marked.isEmpty()?.5f:1f);
         };
+        java.util.concurrent.ExecutorService probes=java.util.concurrent.Executors.newFixedThreadPool(3);
+        Map<Integer,String> times=new HashMap<>();
         BaseAdapter adapter=new BaseAdapter(){
             public int getCount(){return visible.size();}public Object getItem(int position){return profiles.optJSONObject(visible.get(position));}public long getItemId(int position){return visible.get(position);}
             public View getView(int position,View convert,ViewGroup parent){
                 int index=visible.get(position);JSONObject profile=profiles.optJSONObject(index);if(profile==null)profile=new JSONObject();
                 boolean selecting=actions.getVisibility()==View.VISIBLE;
                 boolean chosen=selecting?marked.contains(index):index==selected;
-                LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(activity,76));row.setPadding(0,dp(activity,10),dp(activity,14),dp(activity,10));row.setBackground(shape(activity,chosen?0xff16423D:CARD,18));
+                LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(activity,66));row.setPadding(0,dp(activity,10),dp(activity,14),dp(activity,10));row.setBackground(shape(activity,chosen?0xff403128:BG,12));
                 View marker=new View(activity);marker.setBackground(shape(activity,chosen?ACCENT:Color.TRANSPARENT,4));row.addView(marker,new LinearLayout.LayoutParams(dp(activity,4),dp(activity,48)));
-                TextView icon=text(activity,flag(profile),26,INK);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(activity,0xff1B2A34,12));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(activity,46),dp(activity,46));iconLp.setMargins(dp(activity,12),0,dp(activity,14),0);row.addView(icon,iconLp);
-                LinearLayout labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);TextView name=text(activity,title(profile),17,INK);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setSingleLine(false);name.setIncludeFontPadding(true);labels.addView(name,new LinearLayout.LayoutParams(-1,-2));TextView protocol=text(activity,protocol(profile),12,chosen?0xffD0F6E6:MUTED);protocol.setPadding(0,dp(activity,4),0,0);labels.addView(protocol,new LinearLayout.LayoutParams(-1,-2));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+                TextView icon=text(activity,flag(profile),26,INK);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(activity,0xff2A2937,12));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(activity,38),dp(activity,38));iconLp.setMargins(dp(activity,12),0,dp(activity,14),0);row.addView(icon,iconLp);
+                LinearLayout labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);TextView name=text(activity,title(profile),17,INK);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setSingleLine(false);name.setIncludeFontPadding(true);labels.addView(name,new LinearLayout.LayoutParams(-1,-2));TextView protocol=text(activity,protocol(profile),12,chosen?0xffFFE3B9:MUTED);protocol.setPadding(0,dp(activity,4),0,0);labels.addView(protocol,new LinearLayout.LayoutParams(-1,-2));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+                JSONObject endpoint=profile.optJSONObject("outbound");
+                if(!selecting && endpoint!=null && !endpoint.optString("type").equalsIgnoreCase("hysteria2")){
+                    String host=endpoint.optString("server","");int port=endpoint.optInt("server_port",0);
+                    if(!host.isEmpty()&&port>0&&port<=65535){
+                        TextView measure=text(activity,times.containsKey(index)?times.get(index):"Пинг",12,ACCENT);
+                        measure.setGravity(Gravity.CENTER);measure.setBackground(shape(activity,0xff322c2a,12));
+                        measure.setContentDescription("Измерить TCP до "+title(profile));
+                        measure.setOnClickListener(v->{
+                            if("…".equals(times.get(index))||probes.isShutdown())return;
+                            times.put(index,"…");measure.setText("…");
+                            probes.execute(()->{
+                                String result="Н/Д";
+                                try(java.net.Socket sock=new java.net.Socket()){
+                                    java.net.InetSocketAddress address=new java.net.InetSocketAddress(host,port);
+                                    long start=System.nanoTime();sock.connect(address,3000);
+                                    result=Math.max(1,(System.nanoTime()-start)/1000000)+" мс";
+                                }catch(Exception ignored){}
+                                String value=result;
+                                activity.runOnUiThread(()->{
+                                    if(dialog.isShowing()){times.put(index,value);notifyDataSetChanged();}
+                                });
+                            });
+                        });
+                        measure.setFocusable(false);
+                        row.addView(measure,new LinearLayout.LayoutParams(dp(activity,62),dp(activity,46)));
+                    }
+                }
                 ActionIcon.Kind kind=selecting?(chosen?ActionIcon.Kind.CHECKED:ActionIcon.Kind.BOX)
                     :(chosen?ActionIcon.Kind.CHECK:ActionIcon.Kind.NEXT);
                 ImageView mark=new ImageView(activity);
@@ -183,7 +212,7 @@ public final class ServerPicker {
             }
             String message="Будет удалено из приложения: "+toDelete.size()+".";
             if(includesSubscription)message+=" Локации из подписки могут вернуться при её обновлении.";
-            new AlertDialog.Builder(activity).setTitle("Удалить выбранные локации?").setMessage(message)
+            new SheetBuilder(activity).setTitle("Удалить выбранные локации?").setMessage(message)
                 .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,w)->{
                     if(deletion.delete(toDelete))dialog.dismiss();
                 }).show();
@@ -211,9 +240,9 @@ public final class ServerPicker {
             public void onTextChanged(CharSequence value,int start,int before,int count){filter.run();}
             public void afterTextChanged(Editable value){}
         });
-        dialog.setContentView(root);dialog.setOnDismissListener(d->{InputMethodManager keyboard=(InputMethodManager)activity.getSystemService(Activity.INPUT_METHOD_SERVICE);if(keyboard!=null && search.getWindowToken()!=null)keyboard.hideSoftInputFromWindow(search.getWindowToken(),0);});
+        dialog.setContentView(root);dialog.setOnDismissListener(d->{probes.shutdownNow();InputMethodManager keyboard=(InputMethodManager)activity.getSystemService(Activity.INPUT_METHOD_SERVICE);if(keyboard!=null && search.getWindowToken()!=null)keyboard.hideSoftInputFromWindow(search.getWindowToken(),0);});
         Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));window.setStatusBarColor(BG);window.setNavigationBarColor(BG);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);}
-        dialog.show();if(window!=null){window.setLayout(-1,-1);window.getDecorView().requestApplyInsets();}root.setFocusableInTouchMode(true);root.requestFocus();list.setSelection(Math.max(0,selected));
+        if(window!=null)window.setWindowAnimations(android.R.style.Animation_InputMethod);dialog.show();if(window!=null){window.setLayout(-1,-1);window.getDecorView().requestApplyInsets();}root.setFocusableInTouchMode(true);root.requestFocus();list.setSelection(Math.max(0,selected));
         if(android.animation.ValueAnimator.areAnimatorsEnabled()){body.setAlpha(0);body.setTranslationY(dp(activity,42));body.animate().alpha(1).translationY(0).setInterpolator(new android.view.animation.PathInterpolator(.16f,1,.3f,1)).setDuration(330).start();}
         return dialog;
     }
