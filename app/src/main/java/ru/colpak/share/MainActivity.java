@@ -1110,7 +1110,7 @@ public class MainActivity extends Activity {
             traffic.setTypeface(Typeface.create("sans-serif-medium",0));speed.setTextColor(ACCENT);
             item.addView(text("Получено / отправлено",12,MUTED));gap(item,4);item.addView(traffic);gap(item,5);item.addView(speed);
             item.addView(plot,new LinearLayout.LayoutParams(-1,dp(64)));
-            LinearLayout legend=new LinearLayout(this);
+            LinearLayout legend=new LinearLayout(MainActivity.this);
             legend.addView(text("↓ Приём     ",12,ACCENT));legend.addView(text("↑ Отдача",12,0xff8ac8ff));item.addView(legend);
             state.setPadding(dp(7),dp(4),dp(7),dp(4));state.setBackground(shape(CARD,9));
             if(validDeviceMac(c.mac)){
