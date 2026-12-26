@@ -74,7 +74,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/colpak.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColpakProxyShare-2.0.37
+          name: ColpakProxyShare-2.0.38
           path: |
             build/ColpakProxyShare-standard.apk
             build/ColpakProxyShare-root.apk
@@ -83,5 +83,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.37 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
-          gh release create v2.0.37 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.37" --prerelease --notes "Новый экран VPN, анимированная навигация, выбор серверов и шкалы ограничений для устройств."
+          if gh release view v2.0.38 >/dev/null 2>&1; then echo "Release already exists; not replacing published APKs."; exit 0; fi
+          gh release create v2.0.38 build/ColpakProxyShare-standard.apk build/ColpakProxyShare-root.apk --target "$GITHUB_SHA" --title "ColpakProxyShare 2.0.38" --prerelease --notes "Поиск по разделам настроек, обновлённые устройства и журнал, окна импорта и обновлений."

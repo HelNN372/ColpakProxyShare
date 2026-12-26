@@ -8,10 +8,10 @@ public final class DisclosureView extends LinearLayout {
     private final TextView header,body;private final String title;private boolean open;private ValueAnimator motion;private int generation;
     public DisclosureView(Context c,String title,String description){super(c);this.title=title;setOrientation(VERTICAL);
         float d=getResources().getDisplayMetrics().density;
-        header=new TextView(c);header.setTextColor(0xffBBB4FF);header.setTextSize(13);header.setPadding(0,(int)(12*d),0,(int)(12*d));header.setMinHeight((int)(48*d));header.setFocusable(true);addView(header,new LayoutParams(-1,-2));
-        body=new TextView(c);body.setText(description);body.setTextColor(0xffAAADC3);body.setTextSize(13);body.setLineSpacing(3*d,1);body.setVisibility(GONE);addView(body,new LayoutParams(-1,-2));label();header.setOnClickListener(v->{header.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);expand(!open);});
+        header=new TextView(c);header.setTextColor(0xff72ECD0);header.setTextSize(13);header.setPadding(0,(int)(12*d),0,(int)(12*d));header.setMinHeight((int)(48*d));header.setFocusable(true);addView(header,new LayoutParams(-1,-2));
+        body=new TextView(c);body.setText(description);body.setTextColor(0xffA0B8C0);body.setTextSize(13);body.setLineSpacing(3*d,1);body.setVisibility(GONE);addView(body,new LayoutParams(-1,-2));label();header.setOnClickListener(v->{header.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);expand(!open);});
     }
-    private void label(){header.setText(title+(open?"  −":"  +"));header.setContentDescription(title+(open?", свернуть":", развернуть"));header.setSelected(open);}
+    private void label(){header.setText(title);header.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,new ActionIcon(getContext(),open?ActionIcon.Kind.DOWN:ActionIcon.Kind.NEXT,0xff72ECD0),null);header.setContentDescription(title+(open?", свернуть":", развернуть"));header.setSelected(open);}
     private void expand(boolean value){
         int token=++generation;open=value;label();if(motion!=null)motion.cancel();
         if(!ValueAnimator.areAnimatorsEnabled() || getWidth()==0){finish();return;}

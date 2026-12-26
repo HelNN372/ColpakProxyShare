@@ -1,14 +1,21 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:alertDialogTheme">@style/ColpakDialog</item>
+        <item name="android:colorControlActivated">#72ECD0</item>
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:windowBackground">#10141C</item>
-        <item name="android:colorBackgroundFloating">#19212D</item>
+        <item name="android:windowBackground">#080F15</item>
+        <item name="android:colorBackgroundFloating">#121E27</item>
         <item name="android:windowSoftInputMode">adjustResize</item>
-        <item name="android:colorAccent">#A0F0D1</item>
+        <item name="android:colorAccent">#72ECD0</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#10141C</item>
-        <item name="android:navigationBarColor">#10141C</item>
+        <item name="android:statusBarColor">#080F15</item>
+        <item name="android:navigationBarColor">#080F15</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="ColpakDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_panel</item>
+        <item name="android:colorAccent">#72ECD0</item>
+        <item name="android:textColorPrimary">#F3FBFA</item>
     </style>
 </resources>
