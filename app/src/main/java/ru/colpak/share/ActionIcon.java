@@ -9,7 +9,7 @@ import android.widget.ImageView;
 
 /** Shared 24 dp grid for toolbar actions, selectors and navigation. */
 final class ActionIcon extends Drawable {
-    enum Kind { ADD, REFRESH, NEXT, BACK, DOWN, CHECK, BOX, CHECKED, HOME, DEVICES, SEND, SETTINGS }
+    enum Kind { LOG, ADD, REFRESH, NEXT, BACK, DOWN, CHECK, BOX, CHECKED, HOME, DEVICES, SEND, SETTINGS }
 
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -43,6 +43,10 @@ final class ActionIcon extends Drawable {
                 break;
             case CHECK:
                 path.moveTo(5,12); path.lineTo(10,17); path.lineTo(19,7.5f);
+                break;
+            case LOG:
+                box(4,2.5f,20,21.5f,3);
+                for(int i=0;i<3;i++){path.moveTo(8,8+4*i);path.lineTo(i==2?13:16,8+4*i);}
                 break;
             case BOX:
             case CHECKED:
@@ -93,10 +97,10 @@ final class ActionIcon extends Drawable {
         button.setContentDescription(label);
         button.setScaleType(ImageView.ScaleType.CENTER);
         button.setPadding(0,0,0,0);
-        button.setImageDrawable(new ActionIcon(context,kind,0xffEEEFFF));
+        button.setImageDrawable(new ActionIcon(context,kind,0xffEDFFFA));
         GradientDrawable surface = new GradientDrawable();
         surface.setCornerRadius(16 * context.getResources().getDisplayMetrics().density);
-        surface.setColor(0xff242537);
+        surface.setColor(0xff1B2A34);
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44BBB4FF),surface,null));
         return button;
     }
@@ -118,3 +122,4 @@ final class ActionIcon extends Drawable {
     @Override public void setColorFilter(ColorFilter filter) { stroke.setColorFilter(filter); invalidateSelf(); }
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
 }
+

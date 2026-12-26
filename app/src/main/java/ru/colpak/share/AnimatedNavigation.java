@@ -21,8 +21,8 @@ public final class AnimatedNavigation extends LinearLayout {
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);if(getChildCount()==0)return;
         float d=getResources().getDisplayMetrics().density,unit=(getWidth()-getPaddingLeft()-getPaddingRight())/(float)getChildCount(),x=getPaddingLeft()+(position+.5f)*unit;
-        float half=unit*.5f-2*d;
-        paint.setColor(0xff37315F);
+        float half=unit*.5f-2*d+Math.min(.08f,Math.abs(target-position)*.12f)*unit*(float)Math.sin(Math.PI*(position-Math.floor(position)));
+        paint.setColor(0xff163C38);
         c.drawRoundRect(x-half,5*d,x+half,getHeight()-5*d,21*d,21*d,paint);
     }
 }

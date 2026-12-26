@@ -11,18 +11,18 @@ public final class NavigationItem extends View {
     @Override protected void onDetachedFromWindow(){finish();super.onDetachedFromWindow();}
     private int blend(int a,int b){return Color.rgb((int)(Color.red(a)+(Color.red(b)-Color.red(a))*emphasis),(int)(Color.green(a)+(Color.green(b)-Color.green(a))*emphasis),(int)(Color.blue(a)+(Color.blue(b)-Color.blue(a))*emphasis));}
     public NavigationItem(Context c,int kind,String label){super(c);ActionIcon.Kind[] icons={ActionIcon.Kind.HOME,ActionIcon.Kind.DEVICES,ActionIcon.Kind.SEND,ActionIcon.Kind.SETTINGS};
-        icon=new ActionIcon(c,icons[kind],0xffAAADC3);this.label=label;setContentDescription(label);setClickable(true);setFocusable(true);}
+        icon=new ActionIcon(c,icons[kind],0xffA0B8C0);this.label=label;setContentDescription(label);setClickable(true);setFocusable(true);}
     @Override public void setSelected(boolean selected){if(selected==isSelected())return;super.setSelected(selected);if(motion!=null)motion.cancel();if(!isAttachedToWindow() || !android.animation.ValueAnimator.areAnimatorsEnabled()){emphasis=selected?1:0;invalidate();return;}motion=android.animation.ValueAnimator.ofFloat(emphasis,selected?1:0);motion.setDuration(230);motion.setInterpolator(new android.view.animation.DecelerateInterpolator());motion.addUpdateListener(a->{emphasis=(float)a.getAnimatedValue();invalidate();});motion.start();}
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(info);info.setClassName("android.widget.Button");info.setSelected(isSelected());}
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
         float d=getResources().getDisplayMetrics().density;
         float center=getWidth()/2f;
-        int left=Math.round(center-12*d),top=Math.round(12*d);
+        int left=Math.round(center-12*d),top=Math.round((14-3*emphasis)*d);
         icon.setBounds(left,top,left+icon.getIntrinsicWidth(),top+icon.getIntrinsicHeight());
-        icon.tint(blend(0xffAAADC3,0xffC6C1FF));
+        icon.tint(blend(0xffA0B8C0,0xff72ECD0));
         icon.draw(canvas);
-        p.setColor(blend(0xffAAADC3,0xffF6F5FF));
+        p.setColor(blend(0xffA0B8C0,0xffF3FBFA));
         p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);
         float width=p.measureText(label);
@@ -31,3 +31,4 @@ public final class NavigationItem extends View {
         canvas.drawText(label,center,49*d-(p.ascent()+p.descent())/2,p);
     }
 }
+

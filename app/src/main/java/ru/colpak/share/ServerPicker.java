@@ -16,7 +16,7 @@ import java.util.*;
 public final class ServerPicker {
     public interface Selection { void selected(int index); }
     public interface Deletion { boolean delete(Set<Integer> indices); }
-    private static final int BG=0xff090A11,CARD=0xff171824,INK=0xffF6F5FF,MUTED=0xffAAADC3,ACCENT=0xffBBB4FF;
+    private static final int BG=0xff080F15,CARD=0xff121E27,INK=0xffF3FBFA,MUTED=0xffA0B8C0,ACCENT=0xff72ECD0;
     public static String flag(JSONObject profile){
         String name=profile.optString("name","");
         for(int i=0;i<name.length();){int first=name.codePointAt(i),next=i+Character.charCount(first);if(first>=0x1f1e6 && first<=0x1f1ff && next<name.length()){int second=name.codePointAt(next);if(second>=0x1f1e6 && second<=0x1f1ff)return name.substring(i,next+Character.charCount(second));}i=next;}
@@ -130,9 +130,9 @@ public final class ServerPicker {
                 int index=visible.get(position);JSONObject profile=profiles.optJSONObject(index);if(profile==null)profile=new JSONObject();
                 boolean selecting=actions.getVisibility()==View.VISIBLE;
                 boolean chosen=selecting?marked.contains(index):index==selected;
-                LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(activity,76));row.setPadding(0,dp(activity,10),dp(activity,14),dp(activity,10));row.setBackground(shape(activity,chosen?0xff35305C:CARD,12));
+                LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(activity,76));row.setPadding(0,dp(activity,10),dp(activity,14),dp(activity,10));row.setBackground(shape(activity,chosen?0xff16423D:CARD,18));
                 View marker=new View(activity);marker.setBackground(shape(activity,chosen?ACCENT:Color.TRANSPARENT,4));row.addView(marker,new LinearLayout.LayoutParams(dp(activity,4),dp(activity,48)));
-                TextView icon=text(activity,flag(profile),26,INK);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(activity,0xff242537,12));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(activity,46),dp(activity,46));iconLp.setMargins(dp(activity,12),0,dp(activity,14),0);row.addView(icon,iconLp);
+                TextView icon=text(activity,flag(profile),26,INK);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(activity,0xff1B2A34,12));LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(activity,46),dp(activity,46));iconLp.setMargins(dp(activity,12),0,dp(activity,14),0);row.addView(icon,iconLp);
                 LinearLayout labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);TextView name=text(activity,title(profile),17,INK);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setSingleLine(false);name.setIncludeFontPadding(true);labels.addView(name,new LinearLayout.LayoutParams(-1,-2));TextView protocol=text(activity,protocol(profile),12,chosen?0xffD0F6E6:MUTED);protocol.setPadding(0,dp(activity,4),0,0);labels.addView(protocol,new LinearLayout.LayoutParams(-1,-2));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
                 ActionIcon.Kind kind=selecting?(chosen?ActionIcon.Kind.CHECKED:ActionIcon.Kind.BOX)
                     :(chosen?ActionIcon.Kind.CHECK:ActionIcon.Kind.NEXT);
@@ -214,7 +214,8 @@ public final class ServerPicker {
         dialog.setContentView(root);dialog.setOnDismissListener(d->{InputMethodManager keyboard=(InputMethodManager)activity.getSystemService(Activity.INPUT_METHOD_SERVICE);if(keyboard!=null && search.getWindowToken()!=null)keyboard.hideSoftInputFromWindow(search.getWindowToken(),0);});
         Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));window.setStatusBarColor(BG);window.setNavigationBarColor(BG);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);}
         dialog.show();if(window!=null){window.setLayout(-1,-1);window.getDecorView().requestApplyInsets();}root.setFocusableInTouchMode(true);root.requestFocus();list.setSelection(Math.max(0,selected));
-        if(android.animation.ValueAnimator.areAnimatorsEnabled()){body.setAlpha(0);body.setTranslationY(dp(activity,10));body.animate().alpha(1).translationY(0).setDuration(220).start();}
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()){body.setAlpha(0);body.setTranslationY(dp(activity,42));body.animate().alpha(1).translationY(0).setInterpolator(new android.view.animation.PathInterpolator(.16f,1,.3f,1)).setDuration(330).start();}
         return dialog;
     }
 }
+

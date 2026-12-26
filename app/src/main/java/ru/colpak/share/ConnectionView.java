@@ -38,9 +38,9 @@ public final class ConnectionView extends View {
         float radius=Math.min(w,h)*.5f;
         if(radius<=0)return;
         face=new LinearGradient(w*.3f,h*.12f,w*.7f,h*.88f,
-            new int[]{0xff9988FF,0xff6452EF,0xff4230BD},null,Shader.TileMode.CLAMP);
+            new int[]{0xff218978,0xff11645D,0xff0C343B},null,Shader.TileMode.CLAMP);
         halo=new RadialGradient(w*.5f,h*.5f,radius,
-            new int[]{0xAA7360FF,0x776853FF,0x006853FF},new float[]{0,.63f,1},Shader.TileMode.CLAMP);
+            new int[]{0xAA34E4CE,0x664FE5CE,0x004FE5CE},new float[]{0,.63f,1},Shader.TileMode.CLAMP);
     }
 
     @Override protected void onDraw(Canvas canvas){
@@ -54,30 +54,48 @@ public final class ConnectionView extends View {
         p.setAlpha(on?(int)(160+85*wave):busy?130:50);
         canvas.drawCircle(x,y,s,p);
         p.setShader(null);
-        p.setColor(on?0x553F30CC:0xff1D1D35);
+        p.setColor(on?0x5532A393:0xff152D34);
         canvas.drawCircle(x,y,.81f*s,p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(.009f*s);
-        p.setColor(on?0x889F94FF:0x555F6096);
-        canvas.drawCircle(x,y,(.89f+.045f*wave)*s,p);
+        p.setColor(on?0x8874EFD6:0x55499094);
+        canvas.drawCircle(x,y,.866f*s,p);
+        canvas.save();
+        canvas.rotate(-90,x,y);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        for(int i=0;i<60;i++){
+            boolean major=i%5==0;
+            p.setColor(on?0xff72ECD0:0xff70959D);
+            p.setAlpha(major?185:68);
+            p.setStrokeWidth(s*(major?.019f:.011f));
+            canvas.drawLine(x+.903f*s,y,x+(major?.969f:.935f)*s,y,p);
+            canvas.rotate(6,x,y);
+        }
+        canvas.restore();
+        if(on){
+            double angle=2*Math.PI*((android.os.SystemClock.elapsedRealtime()-startedAt)/1000L%60)/60;
+            p.setStyle(Paint.Style.FILL);p.setColor(0xffA2FFE8);
+            canvas.drawCircle(x+s*.93f*(float)Math.sin(angle),y-s*.93f*(float)Math.cos(angle),s*.032f,p);
+            p.setStyle(Paint.Style.STROKE);
+        }
         p.setStrokeCap(Paint.Cap.ROUND);
         if(busy){
-            p.setColor(0xffB4AEFF);
+            p.setColor(0xff72ECD0);
             p.setStrokeWidth(.029f*s);
             r.set(x-.81f*s,y-.81f*s,x+.81f*s,y+.81f*s);
             canvas.drawArc(r,phase*360-90,92+wave*96,false,p);
         }
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xff101020);
+        p.setColor(0xff101E26);
         if(on)p.setShader(face);
         canvas.drawCircle(x,y,.72f*s,p);
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
-        p.setColor(on?0x66FFFFFF:0xff373755);
+        p.setColor(on?0x66FFFFFF:0xff285054);
         p.setStrokeWidth(.014f*s);
         canvas.drawCircle(x,y,.72f*s,p);
         float cy=y-(on?.24f:.12f)*s,a=s*(on?.16f:.21f);
-        p.setColor(on?Color.WHITE:0xffBCB5FF);
+        p.setColor(on?Color.WHITE:0xff83F4DA);
         p.setStrokeWidth(.047f*s);
         r.set(x-a,cy-a,x+a,cy+a);
         canvas.drawArc(r,-48,276,false,p);
@@ -85,7 +103,7 @@ public final class ConnectionView extends View {
         p.setStyle(Paint.Style.FILL);
         p.setTextAlign(Paint.Align.CENTER);
         p.setTypeface(medium);
-        p.setTextSize(s*.119f);
+        p.setTextSize(s*.112f);
         String label=on?"Подключено":mode==1?"Подключение":mode==3?"Отключение":"Подключить";
         canvas.drawText(label,x,y+s*(on?.095f:.32f),p);
         if(on && startedAt>0){
@@ -94,7 +112,7 @@ public final class ConnectionView extends View {
                 shownSecond=second;
                 clock=String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",second/3600,(second/60)%60,second%60);
             }
-            p.setTextSize(s*.185f);
+            p.setTextSize(s*.179f);
             canvas.drawText(clock,x,y+s*.36f,p);
         }
     }
